@@ -29,6 +29,20 @@ enum ChatTranscript {
         return Array(result.suffix(limit))
     }
 
+    /// What the session is called: the name you gave it, else the title Claude wrote. Claude Code repeats both near
+    /// the end of the file. nil if neither is there.
+    static func title(at path: String) -> String? {
+        var titles: [String: String] = [:]
+        for line in (tail(of: path) ?? "").split(separator: "\n") where line.contains("-title\"") {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let type = obj["type"] as? String,
+                  let key = ["custom-title": "customTitle", "ai-title": "aiTitle"][type],
+                  let title = (obj[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
+            titles[type] = title.isEmpty ? nil : title
+        }
+        return titles["custom-title"] ?? titles["ai-title"]
+    }
+
     private static func claudeMessage(_ obj: [String: Any], index: Int) -> ChatMessage? {
         guard let type = obj["type"] as? String, type == "user" || type == "assistant",
               obj["isMeta"] as? Bool != true, obj["isSidechain"] as? Bool != true,

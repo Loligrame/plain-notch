@@ -51,6 +51,7 @@ settings.
 - The closed notch shows your 5-hour usage. It replaces the clock and the album cover. A running focus timer takes its
   place while no agent works.
 - A click on a VS Code session opens its tab, not just VS Code.
+- A Claude session shows its title, so several sessions in one folder are easy to tell apart.
 - A permission request shows the command itself, not the agent's description of it.
 - Reset times are always visible in the open list.
 - The mascot, its levels and the confetti are gone.

@@ -159,6 +159,20 @@ final class SessionStore: ObservableObject {
         sessions[s.id] = s
         if let transition { onTransition?(transition) }
 
+        // Claude writes the title some time after the first prompt, and may change it later.
+        if s.agent == .claude, let path = s.transcriptPath,
+           s.title == nil || ["SessionStart", "UserPromptSubmit", "Stop"].contains(event.name) {
+            let id = s.id
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let title = ChatTranscript.title(at: path) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, var current = self.sessions[id], current.title != title else { return }
+                    current.title = title
+                    self.sessions[id] = current
+                }
+            }
+        }
+
         // Pull a short summary of the final answer out of the transcript.
         if event.name == "Stop", s.agent == .claude, s.lastSummary == nil, let path = s.transcriptPath {
             let id = s.id

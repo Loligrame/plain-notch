@@ -64,7 +64,9 @@ struct ChatView: View {
         HStack(spacing: 8) {
             AgentGlyph(agent: session.agent, mode: SparkMode(session.state), color: session.accent)
                 .frame(width: 16, height: 16)
-            Text(session.projectName)
+            Text(session.name)
+                .lineLimit(1)
+                .layoutPriority(-1)   // a long title gives way to what is next to it
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
             AgentBadge(agent: session.agent)

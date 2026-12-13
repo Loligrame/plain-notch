@@ -18,15 +18,15 @@ enum Notifier {
         switch transition {
         case .finished(let s):
             play("Glass", if: Preferences.soundDone)
-            post(title: "\(s.projectName) – done",
+            post(title: "\(s.name) – done",
                  body: s.lastSummary ?? s.statusDetail ?? "\(s.agent.name) is done.")
         case .needsAttention(let s):
             play("Funk", if: Preferences.soundAttention)
-            post(title: "\(s.projectName) – \(s.agent.name) needs you",
+            post(title: "\(s.name) – \(s.agent.name) needs you",
                  body: { if case .waiting(let m) = s.state { return m }; return "Please check your terminal." }())
         case .failed(let s):
             play("Basso", if: Preferences.soundError)
-            post(title: "\(s.projectName) – error",
+            post(title: "\(s.name) – error",
                  body: { if case .error(let m) = s.state { return m }; return "The turn was aborted." }())
         case .started:
             break
@@ -44,10 +44,10 @@ enum Notifier {
         switch transition {
         case .finished(let s):
             play("Glass", if: Preferences.soundDone, volume: 0.4)
-            post(title: "\(s.projectName) – still unseen", body: s.lastSummary ?? "\(s.agent.name) finished 5 minutes ago.")
+            post(title: "\(s.name) – still unseen", body: s.lastSummary ?? "\(s.agent.name) finished 5 minutes ago.")
         case .needsAttention(let s):
             play("Funk", if: Preferences.soundAttention, volume: 0.5)
-            post(title: "\(s.projectName) – \(s.agent.name) is still waiting",
+            post(title: "\(s.name) – \(s.agent.name) is still waiting",
                  body: { if case .waiting(let m) = s.state { return m }; return "Please check your terminal." }())
         default:
             break

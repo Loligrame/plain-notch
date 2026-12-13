@@ -312,7 +312,8 @@ struct SessionRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(session.projectName)
+                    Text(session.name)
+                        .layoutPriority(-1)   // a long title gives way to what is next to it
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                     AgentBadge(agent: session.agent)
@@ -460,7 +461,8 @@ struct CelebrationView: View {
                     Text("Done")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text(session.projectName)
+                    Text(session.name)
+                        .layoutPriority(-1)   // a long title gives way to what is next to it
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.success)
                     if session.agent != .claude { AgentBadge(agent: session.agent) }
@@ -543,7 +545,8 @@ struct FailureView: View {
                     Text("\(session.agent.name) hit a snag")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text(session.projectName)
+                    Text(session.name)
+                        .layoutPriority(-1)   // a long title gives way to what is next to it
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.danger)
                 }
@@ -664,7 +667,8 @@ struct AttentionView: View {
                     Text("\(session.agent.name) needs you")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text(session.projectName)
+                    Text(session.name)
+                        .layoutPriority(-1)   // a long title gives way to what is next to it
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.amber)
                 }

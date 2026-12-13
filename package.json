@@ -1,6 +1,6 @@
 {
   "name": "plain-notch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A quiet MacBook notch for coding with agents: is it running, and how much of my limit is used. Fork of Nosy Notch.",
   "bin": {
     "plain-notch": "bin/plain-notch.js"

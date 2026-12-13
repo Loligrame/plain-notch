@@ -225,6 +225,8 @@ struct Session: Identifiable, Equatable {
     var toolCount = 0
     var lastSummary: String?
     var transcriptPath: String?
+    /// Claude's title for the session, or the name you gave it.
+    var title: String?
     var termProgram: String?
     var hostBundleID: String?
     /// The agent's process id (from the hook) – leads to the exact app instance.
@@ -247,6 +249,9 @@ struct Session: Identifiable, Equatable {
         if case .waiting = state { return true }
         return state.isActive
     }
+
+    /// What the notch calls the session.
+    var name: String { title ?? projectName }
 
     var projectName: String {
         guard let cwd, !cwd.isEmpty else { return agent.name }
