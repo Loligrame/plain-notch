@@ -2,7 +2,7 @@
 # Sends fake Claude Code hook events to the running app – tests the full HTTP path.
 # (For a quick look without the terminal: menu bar ✦ → "Play demo".)
 set -euo pipefail
-PORT="${NOSYNOTCH_PORT:-7823}"
+PORT="${PLAINNOTCH_PORT:-7824}"
 URL="http://127.0.0.1:$PORT/event"
 SID="demo-$$"
 CWD="$PWD"

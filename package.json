@@ -1,9 +1,9 @@
 {
-  "name": "nosynotch",
-  "version": "0.4.0",
-  "description": "Nosy Notch – your MacBook notch keeps an eye on Claude Code (live, animated status) and plays your music when Claude is idle.",
+  "name": "plain-notch",
+  "version": "0.1.0",
+  "description": "A quiet MacBook notch for coding with agents: is it running, and how much of my limit is used. Fork of Nosy Notch.",
   "bin": {
-    "nosynotch": "bin/nosynotch.js"
+    "plain-notch": "bin/plain-notch.js"
   },
   "files": [
     "bin/",
@@ -27,12 +27,13 @@
     "spotify",
     "now-playing"
   ],
-  "homepage": "https://github.com/ddkbs/nosynotch#readme",
-  "bugs": "https://github.com/ddkbs/nosynotch/issues",
+  "homepage": "https://github.com/Loligrame/plain-notch#readme",
+  "bugs": "https://github.com/Loligrame/plain-notch/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ddkbs/nosynotch.git"
+    "url": "git+https://github.com/Loligrame/plain-notch.git"
   },
-  "author": "David Kubus",
+  "author": "Loligrame (based on Nosy Notch by David Kubus)",
+  "private": true,
   "license": "MIT"
 }

@@ -2,12 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "NosyNotch",
+    name: "PlainNotch",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "NosyNotch",
-            path: "Sources/NosyNotch"
-        )
+            name: "PlainNotch",
+            path: "Sources/PlainNotch"
+        ),
+        .testTarget(
+            name: "PlainNotchTests",
+            dependencies: ["PlainNotch"]
+        ),
     ]
 )

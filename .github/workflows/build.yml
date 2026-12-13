@@ -19,38 +19,43 @@ jobs:
       - name: Swift version
         run: swift --version
 
+      - name: Tests
+        run: |
+          swift test
+          node --test Tests/cli.test.js
+
       - name: Build universal binary (arm64 + x86_64)
         run: |
           swift build -c release --arch arm64 --arch x86_64
-          BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/NosyNotch"
+          BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/PlainNotch"
           lipo -info "$BIN"
           mkdir -p dist
-          cp "$BIN" dist/NosyNotch
-          codesign --force --sign - dist/NosyNotch
-          tar -czf dist/NosyNotch-macos.tar.gz -C dist NosyNotch
+          cp "$BIN" dist/PlainNotch
+          codesign --force --sign - dist/PlainNotch
+          tar -czf dist/PlainNotch-macos.tar.gz -C dist PlainNotch
 
       - name: Smoke test (server answers, quit works)
         run: |
-          ./dist/NosyNotch &
-          for i in $(seq 1 40); do curl -sf http://127.0.0.1:7823/health && break; sleep 0.25; done
+          ./dist/PlainNotch &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:7824/health && break; sleep 0.25; done
           curl -sf -X POST -H 'Content-Type: application/json' \
             --data '{"hook_event_name":"UserPromptSubmit","session_id":"ci","cwd":"/tmp"}' \
-            http://127.0.0.1:7823/event
-          curl -sf -X POST http://127.0.0.1:7823/quit
+            http://127.0.0.1:7824/event
+          curl -sf -X POST http://127.0.0.1:7824/quit
           # Give a busy runner up to 5 s to finish quitting.
-          for i in $(seq 1 20); do pgrep -x NosyNotch >/dev/null || break; sleep 0.25; done
-          ! pgrep -x NosyNotch
+          for i in $(seq 1 20); do pgrep -x PlainNotch >/dev/null || break; sleep 0.25; done
+          ! pgrep -x PlainNotch
 
       - name: Check npm CLI
         run: |
-          node --check bin/nosynotch.js
-          node bin/nosynotch.js --version
+          node --check bin/plain-notch.js
+          node bin/plain-notch.js --version
           npm pack --dry-run
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NosyNotch-macos
-          path: dist/NosyNotch-macos.tar.gz
+          name: PlainNotch-macos
+          path: dist/PlainNotch-macos.tar.gz
 
       - name: GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -59,13 +64,4 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           test "v$(node -p 'require("./package.json").version')" = "$TAG" || { echo "package.json version != $TAG"; exit 1; }
-          gh release create "$TAG" dist/NosyNotch-macos.tar.gz --title "$TAG" --generate-notes
-
-      - name: Publish to npm
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NPM_TOKEN" ]; then echo "No NPM_TOKEN secret, skipping npm publish"; exit 0; fi
-          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
-          npm publish --access public
+          gh release create "$TAG" dist/PlainNotch-macos.tar.gz --title "$TAG" --generate-notes
