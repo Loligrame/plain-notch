@@ -21,17 +21,15 @@ final class NotchViewModel: ObservableObject {
         case limitReset
         /// Nothing from Claude – music is playing: cover on the left, equalizer on the right.
         case media
-        /// Nothing going on, but the pointer came close: Nosy peeks out of the notch.
-        case peek
         /// Files are being dragged near the notch: Shelf and AirDrop targets.
         case dropZone
         /// A small system moment: power, headphones, focus timer, meeting.
         case notice
-        /// Nothing else going on, the focus timer runs: Nosy on the left, the ring on the right.
+        /// Nothing else going on, the focus timer runs: the ring on the right.
         case timer
         /// A session's conversation with a reply field.
         case chat
-        /// Nothing at all going on: Nosy on the left, the time on the right.
+        /// Nothing at all going on: the day on the left, the time on the right.
         case clock
     }
 
@@ -56,10 +54,6 @@ final class NotchViewModel: ObservableObject {
     private var wasPlaying = false
     /// Nod / shake with AirPods while a permission request is open (opt-in).
     let head = HeadGestures()
-    /// Where Nosy looks (the pointer).
-    let gaze = NosyGaze()
-    /// Energy, level and streak.
-    let pet: NosyPet
     /// Files parked in the notch.
     let shelf: Shelf
     let focus = FocusTimer.shared
@@ -74,16 +68,8 @@ final class NotchViewModel: ObservableObject {
         didSet { if oldValue != fileDragNear { recompute() } }
     }
 
-    /// A short mood that wins over everything else for a moment (petting, waking up).
-    struct NosyBurst: Equatable {
-        let mood: NosyMood
-        let until: Date
-    }
-    @Published private(set) var nosyBurst: NosyBurst?
-    /// Nothing happened for a while – Nosy dozes off.
+    /// Nothing happened for a while: the clock dims.
     @Published private(set) var isAsleep = false
-    /// The pointer is close to the notch (Nosy peeks out).
-    @Published private(set) var pointerIsNear = false
     private var lastActivity = Clock.now()
     private var shelfObserver: AnyCancellable?
     private var sleepTimer: Timer?
@@ -91,7 +77,6 @@ final class NotchViewModel: ObservableObject {
     static let sleepAfterAtNight: TimeInterval = 2 * 60
 
     static let usageRowHeight: CGFloat = 38
-    static let nosyCardHeight: CGFloat = 40
     static let shelfRowHeight: CGFloat = 46
     static let portsRowHeight: CGFloat = 46
     static let calendarRowHeight: CGFloat = 34
@@ -226,7 +211,7 @@ final class NotchViewModel: ObservableObject {
         case .charging: return Theme.success
         case .lowBattery: return Theme.amber
         case .meeting(let m): return m.color
-        case .timerDone: return NosyPalette.top
+        case .timerDone: return Theme.lavender
         default: return .white
         }
     }
@@ -280,11 +265,9 @@ final class NotchViewModel: ObservableObject {
     private var quietWork: DispatchWorkItem?
 
     init(store: SessionStore, media: NowPlaying, approvals: ApprovalCenter? = nil, usage: UsageStore? = nil,
-         pet: NosyPet? = nil, shelf: Shelf? = nil, calendar: CalendarMonitor? = nil) {
+         shelf: Shelf? = nil, calendar: CalendarMonitor? = nil) {
         self.store = store
         self.media = media
-        let pet = pet ?? NosyPet(persist: false)
-        self.pet = pet
         let shelf = shelf ?? Shelf(persist: false)
         self.shelf = shelf
         self.calendar = calendar ?? CalendarMonitor()
@@ -354,7 +337,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     /// Whether the hover view lists Claude sessions (always, unless there are none but something else fills it).
-    var showsSessionList: Bool { !store.sessions.isEmpty || (!hasMedia && !showsNosyCard && !showsClock) }
+    var showsSessionList: Bool { !store.sessions.isEmpty || (!hasMedia && !showsClock) }
 
     /// The recorder only shows the clock in its own scene, so the idle notch in the others stays as it was.
     var recordsClock = false
@@ -385,127 +368,6 @@ final class NotchViewModel: ObservableObject {
     /// Open ports in the hover view.
     var showsPorts: Bool { (Clock.isVirtual || Preferences.portsEnabled) && !ports.visible.isEmpty }
 
-    /// Nosy's energy / level / streak card at the top of the hover view.
-    var showsNosyCard: Bool { Preferences.nosyEnabled && Preferences.nosyPet }
-
-    // MARK: - Nosy
-
-    /// How Nosy feels right now.
-    var nosyMood: NosyMood {
-        if let burst = nosyBurst, burst.until > Clock.now() { return burst.mood }
-        switch presentation {
-        case .celebrating, .limitReset: return .happy
-        case .attention: return .needsYou
-        case .failed: return .shocked
-        case .dropZone: return .needsYou
-        case .notice:
-            switch notice?.notice {
-            case .charging: return .charging
-            case .lowBattery: return .sleepy
-            case .device: return .grooving
-            case .timerDone: return .happy
-            case .meeting: return .needsYou
-            case nil: break
-            }
-        default: break
-        }
-        if let session = compactSession {
-            let long = (session.turnStartedAt.map { Clock.now().timeIntervalSince($0) } ?? 0) > 180
-            switch session.state {
-            case .waiting: return .needsYou
-            case .compacting: return .dizzy
-            case .thinking: return long ? .sweating : .working
-            case .tool: return long ? .sweating : .typing
-            case .error: return .shocked
-            case .done where quietDone?.id == session.id: return .happy
-            default: break
-            }
-        }
-        if limitIsUsedUp { return .exhausted }
-        if focus.isFocusing { return .working }
-        if hasMedia && media.isPlaying { return .grooving }
-        if isAsleep { return .sleeping }
-        if Preferences.nosyPet && pet.isLowOnEnergy { return .sleepy }
-        return .idle
-    }
-
-    /// Nosy hangs below the open notch (and dives back in when it closes).
-    var nosyOutside: Bool {
-        guard Preferences.nosyEnabled else { return false }
-        switch presentation {
-        case .hidden, .compact, .media, .peek, .timer, .clock: return false
-        default: return true
-        }
-    }
-
-    /// Extra room below the notch shape that belongs to the notch (Nosy hanging there).
-    var hangingHeight: CGFloat { nosyOutside ? NosyHanger.size.height - 12 : 0 }
-
-    /// Where Nosy hangs, measured from the notch's centre line.
-    var hangerX: CGFloat { -size.width / 2 + topRadius + 52 }
-
-    /// A shown usage limit sits at 100 %.
-    var limitIsUsedUp: Bool {
-        usageRows.contains { row in
-            [row.usage.fiveHour?.current, row.usage.week?.current].contains { ($0?.usedPercent ?? 0) >= 100 }
-        }
-    }
-
-    /// The antenna / eye glow: the active agent's colour, or the sparkle's gold.
-    var nosyTint: Color {
-        if let session = compactSession, session.state.isActive || session.state != .idle { return session.accent }
-        return NosyPalette.spark
-    }
-
-    /// Show a mood for a moment (petting, waking up …).
-    func nosyReact(_ mood: NosyMood, for seconds: TimeInterval = 1.6) {
-        nosyBurst = NosyBurst(mood: mood, until: Clock.now().addingTimeInterval(seconds))
-        Clock.after(seconds + 0.05) { [weak self] in
-            guard let self, let burst = self.nosyBurst, burst.until <= Clock.now() else { return }
-            self.nosyBurst = nil
-        }
-    }
-
-    /// Nosy just reached a new level – shown on the "done" card for its duration.
-    @Published private(set) var levelUp: Int?
-
-    /// A wardrobe item Nosy just earned – shown on the "done" card, instead of the level if both happen at once.
-    @Published private(set) var unlockedItem: NosyAccessory?
-
-    func celebrateUnlock(_ item: NosyAccessory) {
-        unlockedItem = item
-        nosyReact(.happy, for: 3)
-        Clock.after(max(Preferences.notificationSeconds, 4) + 1) { [weak self] in
-            if self?.unlockedItem == item { self?.unlockedItem = nil }
-        }
-    }
-
-    func celebrateLevel(_ level: Int) {
-        levelUp = level
-        nosyReact(.happy, for: 3)
-        Clock.after(max(Preferences.notificationSeconds, 4) + 1) { [weak self] in
-            if self?.levelUp == level { self?.levelUp = nil }
-        }
-    }
-
-    /// You poked Nosy.
-    func petNosy() {
-        noteActivity()
-        nosyReact(.giggle)
-    }
-
-    /// Called with every pointer move: where Nosy looks, and whether it peeks out.
-    func updateGaze(mouse: CGPoint, notchCenter: CGPoint) {
-        guard Preferences.nosyEnabled else { return }
-        gaze.update(mouse: mouse, notchCenter: notchCenter)
-        let near = gaze.nearness > (pointerIsNear ? 0.2 : 0.4)
-        if near != pointerIsNear {
-            pointerIsNear = near
-            if near { wakeUp() }
-            recompute()
-        }
-    }
-
     private func noteActivity() {
         lastActivity = Clock.now()
         if isAsleep { isAsleep = false }
@@ -514,7 +376,6 @@ final class NotchViewModel: ObservableObject {
     private func wakeUp() {
         guard isAsleep else { return }
         noteActivity()
-        nosyReact(.waking, for: 1.4)
     }
 
     private func updateSleep() {
@@ -534,12 +395,11 @@ final class NotchViewModel: ObservableObject {
         switch presentation {
         case .hidden:
             return CGSize(width: notchSize.width + 2 * flare, height: hasPhysicalNotch ? notchSize.height : 0)
-        case .compact, .media, .peek, .timer, .clock:
+        case .compact, .media, .timer, .clock:
             return CGSize(width: compactWidth, height: notchSize.height)
         case .expanded:
             var height = notchSize.height + 12
             if showsClock { height += Self.clockCardHeight }
-            if showsNosyCard { height += Self.nosyCardHeight }
             if showsShelf { height += Self.shelfRowHeight }
             if showsPorts { height += Self.portsRowHeight }
             if upcomingMeeting != nil { height += Self.calendarRowHeight }
@@ -569,7 +429,7 @@ final class NotchViewModel: ObservableObject {
 
     /// Size of the window that hosts the notch – big enough for the largest state plus glow.
     var canvasSize: CGSize {
-        // Room for the tallest hover view (sessions, music, usage, Nosy, shelf, calendar …), Nosy hanging below it
+        // Room for the tallest hover view (sessions, music, usage, shelf, calendar …)
         // and the glow. The window is transparent and ignores clicks outside the notch, so a bit too big is fine.
         CGSize(width: Self.expandedWidth + 80, height: notchSize.height + 700)
     }
@@ -578,14 +438,14 @@ final class NotchViewModel: ObservableObject {
 
     var bottomRadius: CGFloat {
         switch presentation {
-        case .hidden, .compact, .media, .peek, .timer, .clock: return min(12, notchSize.height * 0.38)
+        case .hidden, .compact, .media, .timer, .clock: return min(12, notchSize.height * 0.38)
         default: return 26
         }
     }
 
     private static func topRadius(for p: Presentation) -> CGFloat {
         switch p {
-        case .hidden, .compact, .media, .peek, .timer, .clock: return 6
+        case .hidden, .compact, .media, .timer, .clock: return 6
         default: return 14
         }
     }
@@ -731,7 +591,7 @@ final class NotchViewModel: ObservableObject {
             next = .limitReset
         } else if notice != nil {
             next = .notice
-        } else if isHovering && (!store.sessions.isEmpty || hasMedia || Preferences.nosyEnabled || showsShelf || showsPorts
+        } else if isHovering && (!store.sessions.isEmpty || hasMedia || showsShelf || showsPorts
                                  || upcomingMeeting != nil || showsClock || closedUsage != nil) {
             next = .expanded
         } else if store.hasActivity || store.hasWaiting || quietDone != nil {
@@ -746,8 +606,6 @@ final class NotchViewModel: ObservableObject {
             next = .compact
         } else if showsClock {
             next = .clock
-        } else if Preferences.nosyEnabled && pointerIsNear {
-            next = .peek
         } else {
             next = .hidden
         }

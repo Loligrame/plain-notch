@@ -64,7 +64,7 @@ struct FocusRing: View {
     var size: CGFloat = 18
 
     var body: some View {
-        let color = timer.phase == .focus ? NosyPalette.top : Theme.success
+        let color = timer.phase == .focus ? Theme.lavender : Theme.success
         ZStack {
             Circle().stroke(.white.opacity(0.12), lineWidth: 2.2)
             Circle()
@@ -77,42 +77,5 @@ struct FocusRing: View {
         }
         .frame(width: size, height: size)
         .animation(.linear(duration: 1), value: timer.progress)
-    }
-}
-
-/// Start / stop button for the hover card: "▶ 25 min" or a ring with "12:34" and ✕.
-struct FocusButton: View {
-    @ObservedObject var timer: FocusTimer
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            timer.isRunning ? timer.stop() : timer.start(.focus)
-        } label: {
-            HStack(spacing: 5) {
-                if timer.isRunning {
-                    FocusRing(timer: timer, size: 14)
-                    Text(timer.remainingText)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.85))
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white.opacity(hovering ? 0.9 : 0.4))
-                } else {
-                    TintedSymbol(name: "timer", size: 10, color: NosyPalette.top)
-                    Text("\(Preferences.focusMinutes)m")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.7))
-                }
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 24)
-            .fixedSize()
-            .background(Capsule().fill(.white.opacity(hovering ? 0.14 : 0.07)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(timer.isRunning ? "Stop the timer" : "Start a \(Preferences.focusMinutes)-minute focus session")
     }
 }

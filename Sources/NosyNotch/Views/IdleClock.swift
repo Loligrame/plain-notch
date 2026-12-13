@@ -68,7 +68,7 @@ struct ClockZone: Identifiable, Hashable {
     }
 }
 
-/// The digits: they roll when the minute changes, and the colon breathes in Nosy's gold.
+/// The digits: they roll when the minute changes, and the colon breathes in gold.
 private struct ClockDigits: View {
     let face: ClockFace
     let size: CGFloat
@@ -78,7 +78,7 @@ private struct ClockDigits: View {
         HStack(spacing: size * 0.04) {
             Text(face.hour).contentTransition(.numericText())
             Text(":")
-                .foregroundStyle(NosyPalette.spark)
+                .foregroundStyle(Theme.gold)
                 .opacity(face.second.isMultiple(of: 2) ? 1 : 0.3)
                 .animation(.easeInOut(duration: 0.8), value: face.second)
             Text(face.minute).contentTransition(.numericText())
@@ -91,7 +91,7 @@ private struct ClockDigits: View {
     }
 }
 
-/// The time on the right wing of the quiet notch. Dims while Nosy sleeps, counts down before a meeting.
+/// The time on the right wing of the quiet notch. Dims after a while, counts down before a meeting.
 struct ClockWing: View {
     var dimmed = false
     var meeting: Meeting?
@@ -118,7 +118,7 @@ struct ClockWing: View {
     }
 }
 
-/// "SUN" – fills the left wing when Nosy is turned off.
+/// "SUN" – fills the left wing of the quiet notch.
 struct ClockDayWing: View {
     var body: some View {
         PeriodicClock(every: 60) { now in
@@ -179,7 +179,7 @@ struct ClockCard: View {
                     .foregroundStyle(.white.opacity(0.88))
                 Text(zone.offsetText(at: now))
                     .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(NosyPalette.spark.opacity(0.8))
+                    .foregroundStyle(Theme.gold.opacity(0.8))
             }
         }
         .lineLimit(1)

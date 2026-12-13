@@ -173,49 +173,6 @@ struct CheckShape: Shape {
     }
 }
 
-/// Particles bursting out from the center, once.
-struct ConfettiBurst: View {
-    let start: Date
-    private static let colors: [Color] = [Theme.claude, Theme.success, Theme.amber, .white, Theme.violet]
-    private static let count = 22
-    private static let lifetime: TimeInterval = 1.4
-
-    var body: some View {
-        ClockTimeline(minimumInterval: 1.0 / 60.0) { now in
-            let elapsed = now.timeIntervalSince(start)
-            Canvas { context, size in
-                guard elapsed >= 0, elapsed < Self.lifetime else { return }
-                let progress = elapsed / Self.lifetime
-                let eased = 1 - pow(1 - progress, 3)
-                let cx = Double(size.width) / 2
-                let cy = Double(size.height) / 2
-                let maxDistance = Double(min(size.width, size.height)) * 0.9
-
-                for i in 0..<Self.count {
-                    // Deterministic pseudo-random values per particle.
-                    let seed = Double(i) * 12.9898
-                    let rand1 = abs(sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
-                    let rand2 = abs(sin(seed * 1.7) * 24634.6345).truncatingRemainder(dividingBy: 1)
-                    let angle = Double(i) / Double(Self.count) * 2 * .pi + rand1 * 0.5
-                    let distance = maxDistance * (0.55 + 0.45 * rand2) * eased
-                    let gravity = 18 * progress * progress
-                    let px: Double = cx + cos(angle) * distance
-                    let py: Double = cy + sin(angle) * distance + gravity
-                    let particleSize: Double = 2.0 + 2.5 * rand2
-                    var particle = context
-                    particle.opacity = 1 - progress
-                    particle.translateBy(x: px, y: py)
-                    particle.rotate(by: .radians(angle + progress * 6))
-                    let rect = CGRect(x: -particleSize / 2, y: -particleSize / 4, width: particleSize, height: particleSize / 2 + 1)
-                    particle.fill(Path(roundedRect: rect, cornerRadius: 1),
-                                  with: .color(Self.colors[i % Self.colors.count]))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 private struct BlurModifier: ViewModifier {
     let radius: CGFloat
     func body(content: Content) -> some View { content.blur(radius: radius) }

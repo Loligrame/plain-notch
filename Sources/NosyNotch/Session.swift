@@ -290,6 +290,8 @@ enum Theme {
     static let danger = Color(red: 0.973, green: 0.443, blue: 0.443)     // #F87171
     static let codex = Color(red: 0.502, green: 0.667, blue: 1.0)        // #80AAFF
     static let cursor = Color(red: 0.82, green: 0.84, blue: 0.88)        // #D1D6E0
+    static let lavender = Color(red: 0.70, green: 0.64, blue: 1.0)
+    static let gold = Color(red: 1.0, green: 0.82, blue: 0.48)
 
     static func color(for state: ActivityState, agent: Agent = .claude) -> Color {
         switch state {

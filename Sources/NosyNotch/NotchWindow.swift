@@ -130,11 +130,10 @@ final class NotchWindowController {
     private var notchRect: NSRect {
         guard let screen else { return .zero }
         let size = model.size
-        let hanging = model.hangingHeight
         return NSRect(x: screen.frame.midX - size.width / 2,
-                      y: screen.frame.maxY - size.height - hanging,
+                      y: screen.frame.maxY - size.height,
                       width: size.width,
-                      height: size.height + hanging)
+                      height: size.height)
     }
 
     private func mouseButton(down: Bool) {
@@ -171,7 +170,7 @@ final class NotchWindowController {
     private func openOnClick() -> Bool {
         guard !model.isHovering, notchRect.contains(NSEvent.mouseLocation) else { return false }
         switch model.presentation {
-        case .hidden, .compact, .media, .timer, .clock, .peek: break
+        case .hidden, .compact, .media, .timer, .clock: break
         default: return false
         }
         model.isHovering = true
@@ -181,10 +180,6 @@ final class NotchWindowController {
 
     private func updateHover() {
         let mouse = NSEvent.mouseLocation
-        if let screen {
-            model.updateGaze(mouse: mouse, notchCenter: CGPoint(x: screen.frame.midX,
-                                                                y: screen.frame.maxY - model.notchSize.height / 2))
-        }
         var rect = notchRect
         if rect.height < 1 { rect.size.height = model.notchSize.height; rect.origin.y -= model.notchSize.height }
         let inside = rect.insetBy(dx: -6, dy: -6).contains(mouse)

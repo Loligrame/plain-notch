@@ -22,11 +22,7 @@ enum Preferences {
         static let mutedUntil = "mutedUntil"
         static let liveEqualizer = "liveEqualizer"
         static let port = "port"
-        static let nosyEnabled = "nosyEnabled"
-        static let nosyPet = "nosyPet.enabled"
-        static let nosyAccessory = "nosyAccessory"
         static let shelfEnabled = "shelfEnabled"
-        static let nosyColor = "nosyColor"
         static let batteryEnabled = "batteryEnabled"
         static let bluetoothEnabled = "bluetoothEnabled"
         static let focusMinutes = "focusMinutes"
@@ -66,11 +62,7 @@ enum Preferences {
             Key.cursorApprovals: true,
             Key.liveEqualizer: false,
             Key.port: Int(EventServer.defaultPort),
-            Key.nosyEnabled: true,
-            Key.nosyPet: true,
-            Key.nosyAccessory: NosyAccessory.none.rawValue,
             Key.shelfEnabled: true,
-            Key.nosyColor: NosyColor.obsidian.rawValue,
             Key.batteryEnabled: true,
             Key.bluetoothEnabled: false,
             Key.focusMinutes: 25,
@@ -155,20 +147,6 @@ enum Preferences {
 
     /// Bigger equalizer that follows the actual music (needs the "audio recording" permission).
     static var liveEqualizer: Bool { defaults.bool(forKey: Key.liveEqualizer) }
-
-    /// Nosy lives in the notch (eyes in the wing, hanging below the open notch). Off = the classic glyphs.
-    static var nosyEnabled: Bool { defaults.object(forKey: Key.nosyEnabled) as? Bool ?? true }
-
-    /// Energy, level and streak.
-    static var nosyPet: Bool { defaults.object(forKey: Key.nosyPet) as? Bool ?? true }
-
-    static var nosyAccessory: NosyAccessory {
-        NosyAccessory(rawValue: defaults.string(forKey: Key.nosyAccessory) ?? "") ?? .none
-    }
-
-    static var nosyColor: NosyColor {
-        NosyColor(rawValue: defaults.string(forKey: Key.nosyColor) ?? "") ?? .obsidian
-    }
 
     /// Charging animation when plugged in, heads-up at 20 %.
     static var batteryEnabled: Bool { defaults.object(forKey: Key.batteryEnabled) as? Bool ?? true }

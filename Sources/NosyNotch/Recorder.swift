@@ -87,7 +87,7 @@ final class Recorder {
         let clock = RecordingClock(date: start)
 
         let store = SessionStore()
-        let model = NotchViewModel(store: store, media: NowPlaying(observeSystem: false), pet: SettingsRecorder.demoPet,
+        let model = NotchViewModel(store: store, media: NowPlaying(observeSystem: false),
                                    shelf: Shelf(persist: false))
         model.notchSize = CGSize(width: 185, height: 32)
         model.onNoticeAction = { _ in }
@@ -276,15 +276,6 @@ final class Recorder {
         let prompt = ev("UserPromptSubmit")
 
         return [
-            Scene(name: "nosy", duration: 8, height: 290, stillAt: 3.6, steps: [], actions: [
-                (0.3, { $0.updateGaze(mouse: CGPoint(x: -150, y: -50), notchCenter: .zero) }),
-                (1.0, { $0.updateGaze(mouse: CGPoint(x: 160, y: -40), notchCenter: .zero) }),
-                (1.7, { $0.updateGaze(mouse: CGPoint(x: 20, y: -30), notchCenter: .zero) }),
-                (2.2, { $0.isHovering = true }),
-                (4.0, { $0.petNosy() }),
-                (5.8, { $0.isHovering = false }),
-                (6.6, { $0.updateGaze(mouse: CGPoint(x: -120, y: -90), notchCenter: .zero) }),
-            ]),
             Scene(name: "clock", duration: 11, height: 250, stillAt: 5.6, clockAt: (9, 41, 57), steps: [
                 (7.6, prompt),
                 (9.2, ev("SessionEnd")),
@@ -329,22 +320,6 @@ final class Recorder {
                     model.previewMeeting = Self.demoMeeting
                     model.recompute()
                 }),
-            ]),
-            Scene(name: "unlock", duration: 6, stillAt: 3.2, steps: [
-                (0.0, ev("SessionStart")),
-                (0.3, prompt),
-                (2.2, ev("Stop", last: "Seven days in a row. Nosy has something new to wear.")),
-            ], actions: [
-                (2.21, { $0.celebrateUnlock(.crown) }),
-            ]),
-            Scene(name: "level-up", duration: 6, stillAt: 3.2, steps: [
-                (0.0, ev("SessionStart")),
-                (0.3, prompt),
-                (1.0, ev("PreToolUse", tool: "Edit", input: ["file_path": "\(cwd)/Sources/NotchView.swift"])),
-                (1.8, ev("PostToolUse", tool: "Edit")),
-                (2.2, ev("Stop", last: "Nosy's new look is in – eight colours to pick from.")),
-            ], actions: [
-                (2.21, { $0.celebrateLevel(7) }),
             ]),
             Scene(name: "thinking", duration: 4.5, stillAt: 3.0, steps: [
                 (0.0, ev("SessionStart")),
@@ -621,9 +596,8 @@ private struct Wallpaper: View {
 enum SettingsRecorder {
     static func run(output: URL) {
         let actions = SettingsWindowController.Actions(statusLine: { "Listening on 127.0.0.1:7823 · 3 sessions" },
-                                                       playDemo: {}, settingsChanged: {}, muteChanged: {},
-                                                       pet: Self.demoPet)
-        let pages: [SettingsPage] = [.agents, .nosy, .alerts, .permissions, .usage, .extras, .music]
+                                                       playDemo: {}, settingsChanged: {}, muteChanged: {})
+        let pages: [SettingsPage] = [.agents, .alerts, .permissions, .usage, .extras, .music]
         let dir = output.appendingPathComponent("settings", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -660,24 +634,6 @@ enum SettingsRecorder {
         FrameWriter.shared.wait()
         Clock.stopVirtual()
         window.orderOut(nil)
-    }
-
-    /// A Nosy that has been around for a while (level 6, a 5-day streak).
-    static var demoPet: NosyPet {
-        let pet = NosyPet(persist: false)
-        var state = NosyPet.State()
-        state.xp = 2_200
-        state.energy = 0.78
-        state.streak = 5
-        state.bestStreak = 12
-        state.totalTasks = 318
-        state.lastActiveDay = NosyPet.dayString(Date())
-        state.today = NosyPet.dayString(Date())
-        state.tasksToday = 14
-        state.secondsToday = 9_240
-        state.lastDecay = Date()
-        pet.set(state)
-        return pet
     }
 
     private struct SettingsStage<Content: View>: View {

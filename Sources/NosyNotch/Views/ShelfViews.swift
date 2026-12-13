@@ -12,7 +12,7 @@ struct DropZoneView: View {
     var body: some View {
         HStack(spacing: 12) {
             DropTile(title: "Shelf", subtitle: "Park it in the notch", symbol: "tray.and.arrow.down.fill",
-                     tint: NosyPalette.top, targeted: shelfTargeted)
+                     tint: Theme.lavender, targeted: shelfTargeted)
                 .onDrop(of: [.fileURL], isTargeted: $shelfTargeted) { providers in
                     FileDrop.urls(from: providers, completion: onShelf)
                     return true
@@ -79,7 +79,7 @@ struct ShelfRow: View {
         HStack(spacing: 10) {
             Image(systemName: "tray.full.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(NosyPalette.top)
+                .foregroundStyle(Theme.lavender)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(shelf.items, id: \.self) { url in

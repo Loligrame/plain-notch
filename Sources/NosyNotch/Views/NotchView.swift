@@ -6,7 +6,6 @@ struct NotchView: View {
     @ObservedObject var media: NowPlaying
 
     private var spring: Animation { .spring(response: 0.42, dampingFraction: 0.74) }
-    @State private var splashAt: Date?
 
     var body: some View {
         let size = model.size
@@ -21,8 +20,6 @@ struct NotchView: View {
             content
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .clipShape(shape)
-
-            nosyLayer(size: size)
         }
         .frame(width: size.width, height: size.height)
         .opacity(model.presentation == .hidden && !model.hasPhysicalNotch ? 0 : 1)
@@ -34,45 +31,12 @@ struct NotchView: View {
         .animation(.linear(duration: 0.55), value: model.shakes)
     }
 
-    // MARK: - Nosy
-
-    /// Nosy hanging from the bottom edge, and the tar splash when it dives back in.
-    @ViewBuilder
-    private func nosyLayer(size: CGSize) -> some View {
-        let x = model.hangerX
-        ZStack(alignment: .top) {
-            if model.nosyOutside {
-                NosyHanger(mood: model.nosyMood, gaze: model.gaze, pet: model.pet, tint: model.nosyTint,
-                           onPet: { model.petNosy() })
-                    .offset(x: x, y: size.height - 9)
-                    .transition(.nosyTar)
-            }
-            if let splash = splashAt {
-                NosySplash(start: splash)
-                    .offset(x: x, y: size.height)
-                    .id(splash)
-            }
-        }
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .onChange(of: model.nosyOutside) { _, outside in
-            if !outside {
-                let start = Clock.now().addingTimeInterval(0.16)
-                splashAt = start
-                // Empty timeline content still ticks: remove the splash after its last frame.
-                Clock.after(0.16 + NosySplash.duration) {
-                    guard splashAt == start else { return }
-                    splashAt = nil
-                }
-            }
-        }
-    }
-
     // MARK: - Glow
 
     private var glowColor: Color {
         switch model.presentation {
         case .attention: return Theme.amber
-        case .dropZone: return NosyPalette.top
+        case .dropZone: return Theme.lavender
         case .notice: return model.noticeGlow
         case .failed: return Theme.danger
         case .limitReset: return model.limitReset?.agent.color ?? Theme.success
@@ -107,9 +71,6 @@ struct NotchView: View {
                         ClockCard(zone: model.clockZone)
                             .transition(.blurFade)
                     }
-                    if model.showsNosyCard {
-                        NosyCard(pet: model.pet, trailing: AnyView(FocusButton(timer: model.focus)))
-                    }
                     if let meeting = model.upcomingMeeting {
                         CalendarRow(meeting: meeting)
                     }
@@ -138,8 +99,6 @@ struct NotchView: View {
                 if let celebration = model.celebration {
                     CelebrationView(celebration: celebration,
                                     live: store.sessions[celebration.session.id],
-                                    levelUp: model.levelUp,
-                                    unlocked: model.unlockedItem,
                                     onReply: { model.openChat($0) },
                                     onTap: { model.dismissFlash() },
                                     onDismiss: { model.dismissFlash() })
@@ -189,7 +148,7 @@ struct NotchView: View {
                 DropZoneView(onShelf: { urls in model.shelf.add(urls); model.fileDragNear = false },
                              onAirDrop: { urls in model.fileDragNear = false; AirDrop.send(urls) })
                     .transition(.blurFade.combined(with: .scale(scale: 0.85, anchor: .top)))
-            case .hidden, .compact, .media, .peek, .timer, .clock:
+            case .hidden, .compact, .media, .timer, .clock:
                 EmptyView()
             }
         }
@@ -237,12 +196,7 @@ struct NotchView: View {
         let visible = model.presentation != .hidden
         HStack(spacing: 0) {
             ZStack {
-                if visible, Preferences.nosyEnabled {
-                    NosyLiveWingEyes(mood: model.nosyMood, gaze: model.gaze, tint: model.nosyTint)
-                        .frame(width: 30, height: 18)
-                        .transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
-                        .onTapGesture { model.petNosy() }
-                } else if visible, let primary {
+                if visible, let primary {
                     AgentGlyph(agent: primary.agent,
                                mode: model.presentation == .celebrating ? .done : SparkMode(primary.state),
                                 color: model.presentation == .celebrating ? Theme.success : primary.accent)
@@ -263,9 +217,6 @@ struct NotchView: View {
                         .transition(.scale(scale: 0.2).combined(with: .opacity))
                 } else if model.presentation == .clock {
                     ClockWing(dimmed: model.isAsleep, meeting: model.upcomingMeeting)
-                        .transition(.scale(scale: 0.2).combined(with: .opacity))
-                } else if model.presentation == .peek {
-                    NosyPeekBadge(asleep: model.isAsleep, energy: model.pet.energy, showsEnergy: Preferences.nosyPet)
                         .transition(.scale(scale: 0.2).combined(with: .opacity))
                 } else if visible, let primary {
                     if model.presentation == .expanded, store.sessions.count > 1 {
@@ -491,10 +442,6 @@ struct CelebrationView: View {
     let celebration: NotchViewModel.Celebration
     /// Latest state of the session (the summary may arrive a moment after the Stop event).
     let live: Session?
-    /// Nosy reached this level with this task.
-    var levelUp: Int?
-    /// Nosy earned this wardrobe item with this task.
-    var unlocked: NosyAccessory?
     var onReply: ((Session) -> Void)?
     var onTap: () -> Void
     var onDismiss: () -> Void
@@ -504,10 +451,8 @@ struct CelebrationView: View {
     var body: some View {
         let session = live ?? celebration.session
         HStack(alignment: .center, spacing: 16) {
-            ZStack {
-                DrawnCheckmark()
-                    .frame(width: 46, height: 46)
-            }
+            DrawnCheckmark()
+                .frame(width: 46, height: 46)
             .frame(width: 52, height: 52)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -523,13 +468,6 @@ struct CelebrationView: View {
                         Text("· \(Format.duration(d))")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.5))
-                    }
-                    if let unlocked {
-                        LevelUpPill(text: "New: \(unlocked.title)")
-                            .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    } else if let levelUp {
-                        LevelUpPill(text: "Level \(levelUp)")
-                            .transition(.scale(scale: 0.4).combined(with: .opacity))
                     }
                 }
                 .lineLimit(1)
@@ -572,29 +510,6 @@ struct CelebrationView: View {
     private func summaryFallback(_ s: Session) -> String {
         let waiting = "\(s.agent.name) is waiting for your next message."
         return s.toolCount > 0 ? "\(Format.toolCalls(s.toolCount)) – \(waiting)" : waiting
-    }
-}
-
-/// "✦ Level 4" or "✦ New: Crown" – what Nosy earned with this task.
-struct LevelUpPill: View {
-    let text: String
-    @State private var shine = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            SparkleShape().fill(NosyPalette.spark).frame(width: 9, height: 9)
-                .rotationEffect(.degrees(shine ? 180 : 0))
-            Text(text)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-        }
-        .foregroundStyle(.black)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(LinearGradient(colors: [NosyPalette.top, NosyPalette.bottom],
-                                                  startPoint: .leading, endPoint: .trailing)))
-        .shadow(color: NosyPalette.middle.opacity(0.6), radius: shine ? 8 : 2)
-        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatCount(3, autoreverses: true)) { shine = true } }
-        .fixedSize()
     }
 }
 

@@ -108,8 +108,8 @@ struct NoticeView: View {
             }
         case .timerDone:
             ZStack {
-                Circle().fill(NosyPalette.top.opacity(0.18))
-                TintedSymbol(name: "timer", size: 19, color: NosyPalette.top)
+                Circle().fill(Theme.lavender.opacity(0.18))
+                TintedSymbol(name: "timer", size: 19, color: Theme.lavender)
             }
         case .meeting(let m):
             ZStack {

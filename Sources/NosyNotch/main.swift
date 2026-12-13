@@ -29,13 +29,6 @@ if arguments.contains("--install-hooks") || arguments.contains("--uninstall-hook
     }
 }
 
-// `NosyNotch --nosy-sheet <file.png>`: every Nosy mood on one image.
-if let index = arguments.firstIndex(of: "--nosy-sheet") {
-    let output = URL(fileURLWithPath: arguments.dropFirst(index + 1).first ?? "nosy.png")
-    MainActor.assumeIsolated { NosySheet.render(to: output) }
-    exit(0)
-}
-
 // `NosyNotch --ports`: the listening ports the notch would show, with who opened them.
 if arguments.contains("--ports") {
     let ports = MainActor.assumeIsolated { PortScan.run() }
