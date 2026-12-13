@@ -1,9 +1,16 @@
 # Plain Notch
 
 A quiet MacBook notch for people who code with AI agents. The logo tells you whether an agent is running. The number
-tells you how much of your 5-hour Claude limit is used. Nothing opens until you click.
+tells you how much of your 5-hour Claude limit is used.
 
-![The closed notch at rest, working, waiting for you and nearly out of quota](docs/closed.png)
+**Click the notch to see your sessions, then click a session to jump to it.** If it runs in Claude's VS Code extension,
+its own tab opens. Moving the pointer over the notch does nothing.
+
+```bash
+npx github:Loligrame/plain-notch
+```
+
+![The closed notch at rest, waiting for you, working, and nearly out of quota](docs/closed.png)
 
 Plain Notch is a fork of **[Nosy Notch](https://github.com/ddkbs/nosynotch) by David Kubus**, who wrote nearly all of
 this code. If you want Nosy the mascot, the animations and a list that opens on hover, use the original.
@@ -19,17 +26,22 @@ this code. If you want Nosy the mascot, the animations and a list that opens on 
 
 The number turns red from 85 %. It fades when it is more than 15 minutes old.
 
-Click the notch for your sessions, the 5-hour and weekly limits, and the time each one resets. Move the pointer away and
-it closes.
+## What a click does
 
-Click a session to go to it. A session from Claude's VS Code extension opens on its own tab; the others bring their app
-to the front. A reply you write in the notch is typed into the terminal for you. For a VS Code tab it is copied, and you
-paste it.
+| Click | What happens |
+|---|---|
+| The notch | Opens the list: your sessions, the 5-hour and weekly limits, and when each one resets |
+| A session in Claude's VS Code extension | Opens that session's tab |
+| A session in a terminal or another app | Brings that app to the front |
+| Allow or Deny on a permission request | Answers the agent without leaving what you are doing |
+
+Move the pointer away and the list closes. You can also write a reply in the notch. It is typed into the terminal for
+you; for a VS Code tab it is copied, and you paste it.
 
 ![The open list with both limits and their reset times](docs/open.png)
 
-The notch still opens on its own when there is news: a finished task, a permission request, an error, or a usage limit
-that has reset. You can allow or deny a command right there. Charging, headphones, the end of the focus timer, a meeting
+The notch opens on its own when there is news: a finished task, a permission request, an error, or a usage limit that has
+reset. Charging, headphones, the end of the focus timer, a meeting
 that starts and a file you drag towards it open it too. You start the timer yourself; the others have a switch in the
 settings.
 
@@ -38,7 +50,7 @@ settings.
 - The list opens on a click, not on hover.
 - The closed notch shows your 5-hour usage. It replaces the clock and the album cover. A running focus timer takes its
   place while no agent works.
-- A click on a VS Code session opens its tab.
+- A click on a VS Code session opens its tab, not just VS Code.
 - A permission request shows the command itself, not the agent's description of it.
 - Reset times are always visible in the open list.
 - The mascot, its levels and the confetti are gone.
