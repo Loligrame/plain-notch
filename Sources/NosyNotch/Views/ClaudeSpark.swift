@@ -132,21 +132,25 @@ struct CodexGlyph: View {
 
     var body: some View {
         ClockTimeline(minimumInterval: 1.0 / 60.0, paused: !mode.animates) { now in
-            let t = now.timeIntervalSinceReferenceDate
-            let pulse = 0.5 + 0.5 * sin(t * 6)
-            let flicker = mode == .error ? (sin(t * 23) * sin(t * 7.3) > 0.2 ? 0.35 : 1) : 1
+            let t: Double = now.timeIntervalSinceReferenceDate
+            let pulse: Double = 0.5 + 0.5 * sin(t * 6)
+            let wave: Double = sin(t * 23) * sin(t * 7.3)
+            let flicker: Double = mode == .error ? (wave > 0.2 ? 0.35 : 1.0) : 1.0
+            let cursorOn: Bool = !mode.animates || (t * 2).truncatingRemainder(dividingBy: 2) < 1
             Canvas { context, size in
-                let r = min(size.width, size.height) / 2 - 1
+                let r: CGFloat = min(size.width, size.height) / 2 - 1
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let spin = t * 0.6 * mode.speed
-                let head = (t * 5 * abs(mode.speed)).truncatingRemainder(dividingBy: 6)
+                let spin: Double = t * 0.6 * mode.speed
+                let head: Double = (t * 5 * abs(mode.speed)).truncatingRemainder(dividingBy: 6)
                 for i in 0..<6 {
                     let k = mode.speed < 0 ? 5 - i : i
-                    let a0 = spin + Double(k) / 6 * 2 * .pi - .pi / 2
-                    let a1 = spin + Double(k + 1) / 6 * 2 * .pi - .pi / 2
+                    let a0: Double = spin + Double(k) / 6 * 2 * .pi - .pi / 2
+                    let a1: Double = spin + Double(k + 1) / 6 * 2 * .pi - .pi / 2
                     var edge = Path()
-                    edge.move(to: CGPoint(x: center.x + r * cos(a0), y: center.y + r * sin(a0)))
-                    edge.addLine(to: CGPoint(x: center.x + r * cos(a1), y: center.y + r * sin(a1)))
+                    let x0: CGFloat = center.x + r * CGFloat(cos(a0)), y0: CGFloat = center.y + r * CGFloat(sin(a0))
+                    let x1: CGFloat = center.x + r * CGFloat(cos(a1)), y1: CGFloat = center.y + r * CGFloat(sin(a1))
+                    edge.move(to: CGPoint(x: x0, y: y0))
+                    edge.addLine(to: CGPoint(x: x1, y: y1))
                     let light: Double
                     switch mode {
                     case .idle: light = 0.5
@@ -154,7 +158,7 @@ struct CodexGlyph: View {
                     case .waiting: light = 0.45 + 0.55 * pulse
                     default:
                         // The lit edge runs around, with a short fading tail.
-                        let behind = (head - Double(i) + 6).truncatingRemainder(dividingBy: 6)
+                        let behind: Double = (head - Double(i) + 6).truncatingRemainder(dividingBy: 6)
                         light = max(0.25, 1 - behind / 3)
                     }
                     context.stroke(edge, with: .color(color.opacity(light * flicker)),
@@ -164,7 +168,7 @@ struct CodexGlyph: View {
             .overlay {
                 HStack(spacing: 0.5) {
                     Text(">")
-                    Text("_").opacity(!mode.animates || (t * 2).truncatingRemainder(dividingBy: 2) < 1 ? 1 : 0)
+                    Text("_").opacity(cursorOn ? 1.0 : 0.0)
                 }
                 .font(.system(size: 8, weight: .heavy, design: .monospaced))
                 .minimumScaleFactor(0.5)
@@ -182,13 +186,14 @@ struct CursorGlyph: View {
 
     var body: some View {
         ClockTimeline(minimumInterval: 1.0 / 60.0, paused: !mode.animates) { now in
-            let t = now.timeIntervalSinceReferenceDate
-            let pulse = 0.5 + 0.5 * sin(t * 6)
-            let flicker = mode == .error ? (sin(t * 23) * sin(t * 7.3) > 0.2 ? 0.4 : 1) : 1
+            let t: Double = now.timeIntervalSinceReferenceDate
+            let pulse: Double = 0.5 + 0.5 * sin(t * 6)
+            let wave: Double = sin(t * 23) * sin(t * 7.3)
+            let flicker: Double = mode == .error ? (wave > 0.2 ? 0.4 : 1.0) : 1.0
             Canvas { context, size in
                 let s = min(size.width, size.height)
                 let center = CGPoint(x: size.width / 2, y: size.height / 2 + s * 0.02)
-                let yaw = .pi / 4 + t * 1.1 * mode.speed
+                let yaw: Double = .pi / 4 + t * 1.1 * mode.speed
                 let tilt = 0.6155          // isometric: atan(1/√2)
                 let half = s * 0.3
 

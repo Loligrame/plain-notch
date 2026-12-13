@@ -90,7 +90,7 @@ final class NotchViewModel: ObservableObject {
     static let sleepAfter: TimeInterval = 10 * 60
     static let sleepAfterAtNight: TimeInterval = 2 * 60
 
-    static let usageRowHeight: CGFloat = 24
+    static let usageRowHeight: CGFloat = 38
     static let nosyCardHeight: CGFloat = 40
     static let shelfRowHeight: CGFloat = 46
     static let portsRowHeight: CGFloat = 46
@@ -292,7 +292,10 @@ final class NotchViewModel: ObservableObject {
         self.approvals = approvals
         let usage = usage ?? UsageStore(load: false)
         self.usage = usage
-        usage.onChange = { [weak self] in self?.objectWillChange.send() }
+        usage.onChange = { [weak self] in
+            self?.objectWillChange.send()
+            self?.recompute()
+        }
         shelfObserver = shelf.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send() } }
         }
@@ -342,6 +345,12 @@ final class NotchViewModel: ObservableObject {
     /// Usage bars shown at the bottom of the hover view.
     var usageRows: [(agent: Agent, usage: AgentUsage)] {
         Preferences.usageEnabled ? usage.rows.filter { Preferences.showsUsage(for: $0.agent) } : []
+    }
+
+    /// Claude's limits, always on show in the closed notch (instead of the clock and the cover).
+    var closedUsage: AgentUsage? {
+        guard hasPhysicalNotch else { return nil }
+        return usageRows.first { $0.agent == .claude && $0.usage.fiveHour != nil }?.usage
     }
 
     /// Whether the hover view lists Claude sessions (always, unless there are none but something else fills it).
@@ -723,12 +732,14 @@ final class NotchViewModel: ObservableObject {
         } else if notice != nil {
             next = .notice
         } else if isHovering && (!store.sessions.isEmpty || hasMedia || Preferences.nosyEnabled || showsShelf || showsPorts
-                                 || upcomingMeeting != nil || showsClock) {
+                                 || upcomingMeeting != nil || showsClock || closedUsage != nil) {
             next = .expanded
         } else if store.hasActivity || store.hasWaiting || quietDone != nil {
             next = .compact
         } else if focus.isRunning {
             next = .timer
+        } else if closedUsage != nil {
+            next = .compact
         } else if hasMedia && (media.isPlaying || Preferences.mediaShowWhenPaused) {
             next = .media
         } else if !store.unseen.isEmpty {

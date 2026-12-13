@@ -436,10 +436,11 @@ struct NosyHearts: View {
     var body: some View {
         ZStack {
             ForEach(0..<3, id: \.self) { i in
-                let phase = NosyTime.fract(t / 1.4 + Double(i) / 3)
+                let phase: Double = NosyTime.fract(t / 1.4 + Double(i) / 3)
+                let x: Double = Double(i - 1) * 9 + sin(phase * 6) * 2
                 HeartShape().fill(Color(red: 1, green: 0.45, blue: 0.6).opacity(1 - phase))
                     .frame(width: 6, height: 5.5)
-                    .offset(x: CGFloat(i - 1) * 9 + sin(phase * 6) * 2, y: -phase * 12)
+                    .offset(x: x, y: -phase * 12)
             }
         }
     }

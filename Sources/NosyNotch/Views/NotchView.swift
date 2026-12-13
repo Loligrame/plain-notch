@@ -201,6 +201,8 @@ struct NotchView: View {
     private var header: some View {
         if model.presentation == .media {
             mediaHeader
+        } else if let usage = model.closedUsage, [.compact, .expanded].contains(model.presentation) {
+            UsageHeader(usage: usage, session: model.compactSession, notchWidth: model.notchSize.width)
         } else {
             claudeHeader
         }
@@ -498,14 +500,11 @@ struct CelebrationView: View {
     var onDismiss: () -> Void
 
     @State private var appeared = false
-    @State private var burstStart = Clock.now().addingTimeInterval(0.2)
 
     var body: some View {
         let session = live ?? celebration.session
         HStack(alignment: .center, spacing: 16) {
             ZStack {
-                ConfettiBurst(start: burstStart)
-                    .frame(width: 120, height: 120)
                 DrawnCheckmark()
                     .frame(width: 46, height: 46)
             }
@@ -882,6 +881,42 @@ struct ContextRing: View {
 
 // MARK: - Usage limits
 
+/// The closed notch: the agent's logo (turning while it works, green when nothing runs) and the 5-hour usage.
+struct UsageHeader: View {
+    let usage: AgentUsage
+    let session: Session?
+    let notchWidth: CGFloat
+
+    var body: some View {
+        let state = session?.state ?? .idle
+        let resting = state == .idle || state == .done
+        HStack(spacing: 0) {
+            AgentGlyph(agent: session?.agent ?? .claude,
+                       mode: resting ? .done : SparkMode(state),
+                       color: resting ? Theme.success : Theme.color(for: state, agent: session?.agent ?? .claude))
+                .frame(width: 18, height: 18)
+                .frame(width: Self.wingContent)
+
+            Spacer(minLength: notchWidth)
+
+            TimelineView(.everyMinute) { _ in
+                let percent = usage.fiveHour?.current.usedPercent ?? 0
+                Text("\(Int(percent.rounded()))%")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(percent >= 85 ? Theme.danger : .white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    // Numbers that stopped arriving must not look current.
+                    .opacity(Clock.now().timeIntervalSince(usage.updatedAt) > 15 * 60 ? 0.45 : 1)
+            }
+            .frame(width: Self.wingContent)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private static let wingContent: CGFloat = NotchViewModel.wingWidth - 14
+}
+
 /// "Claude  5h ▓▓▓░░ 23%   Week ▓░░░░ 41%" – one row per agent, at the bottom of the hover view.
 struct UsageBars: View {
     let rows: [(agent: Agent, usage: AgentUsage)]
@@ -917,43 +952,37 @@ struct UsageMeter: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
-                .frame(width: 30, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.1))
-                    if window != nil {
-                        Capsule().fill(color).frame(width: max(4, geo.size.width * fraction))
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: 32, alignment: .leading)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.1))
+                        if window != nil {
+                            Capsule().fill(color).frame(width: max(4, geo.size.width * fraction))
+                        }
                     }
                 }
+                .frame(height: 5)
+                Text(window.map { "\(Int($0.usedPercent.rounded()))%" } ?? "–")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 34, alignment: .trailing)
             }
-            .frame(height: 5)
-            Text(hovering ? resetText : percentText)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(hovering ? 0.55 : 0.75))
-                .frame(width: 44, alignment: .trailing)
-                .contentTransition(.opacity)
+            Text(window?.resetsAt.map { "↻ " + Self.time($0) } ?? " ")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.6))
         }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
     }
 
-    @State private var hovering = false
-
-    private var percentText: String {
-        window.map { "\(Int($0.usedPercent.rounded()))%" } ?? "–"
-    }
-
-    /// Hover a meter to see when it resets: "↻ 2h 5m" / "↻ 3d".
-    private var resetText: String {
-        guard let date = window?.resetsAt else { return percentText }
-        let s = max(0, Int(date.timeIntervalSince(Clock.now())))
-        if s >= 86_400 { return "↻ \(s / 86_400)d \((s % 86_400) / 3600)h" }
-        if s >= 3600 { return "↻ \(s / 3600)h \((s % 3600) / 60)m" }
-        return "↻ \(max(1, s / 60))m"
+    /// "14:00", or "Sun 21:00" when it isn't today. Claude sends 13:59:59.6, so round to the minute.
+    static func time(_ date: Date) -> String {
+        let date = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded() * 60)
+        let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let sameDay = Calendar.current.isDate(date, inSameDayAs: Clock.now())
+        return sameDay ? time : date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 }

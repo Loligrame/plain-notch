@@ -55,6 +55,7 @@ final class NotchWindowController {
     private var hoverTimer: Timer?
     private var screenObserver: NSObjectProtocol?
     private var dragMonitor: Any?
+    private var clickMonitor: Any?
     private var chatObserver: AnyCancellable?
     /// The drag pasteboard's change count when the mouse went down – a new drag changes it.
     private var dragChangeCount = 0
@@ -95,7 +96,17 @@ final class NotchWindowController {
             }
         }
         dragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
-            MainActor.assumeIsolated { self?.mouseButton(down: event.type == .leftMouseDown) }
+            MainActor.assumeIsolated {
+                self?.mouseButton(down: event.type == .leftMouseDown)
+                // While hidden the panel lets clicks through, so they only show up here.
+                if event.type == .leftMouseDown { self?.openOnClick() }
+            }
+        }
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, event.window === self.panel, self.openOnClick() else { return event }
+                return nil
+            }
         }
     }
 
@@ -155,6 +166,19 @@ final class NotchWindowController {
         if near != model.fileDragNear { model.fileDragNear = near }
     }
 
+    /// The session list opens on a click, never on hover. Cards with their own buttons keep their clicks.
+    @discardableResult
+    private func openOnClick() -> Bool {
+        guard !model.isHovering, notchRect.contains(NSEvent.mouseLocation) else { return false }
+        switch model.presentation {
+        case .hidden, .compact, .media, .timer, .clock, .peek: break
+        default: return false
+        }
+        model.isHovering = true
+        updateHover()
+        return true
+    }
+
     private func updateHover() {
         let mouse = NSEvent.mouseLocation
         if let screen {
@@ -174,9 +198,8 @@ final class NotchWindowController {
             }
         }
 
-        if inside != model.isHovering {
-            model.isHovering = inside
-        }
+        // Leaving closes the list; only a click opens it (see openOnClick).
+        if !inside, model.isHovering { model.isHovering = false }
         // Only catch clicks while the pointer is over the notch; everywhere else clicks fall through.
         let interactive = inside && model.presentation != .hidden
         if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
