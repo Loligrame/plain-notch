@@ -12,6 +12,8 @@ import Foundation
 /// prints it, but only if the answer starts with the shared `ApprovalToken`. No answer = the normal prompt.
 enum HookInstaller {
     static let marker = "plainnotch"
+    /// In every hook command of ours, never in yours (a path with "plainnotch" in it isn't enough).
+    static let hookMark = "?src=\(marker)"
 
     /// Events we listen to. Tool events get the `*` matcher.
     static let events: [(name: String, matcher: String?)] = [
@@ -171,8 +173,7 @@ enum HookInstaller {
             + "'http://127.0.0.1:\(port)/usage?src=\(marker)' >/dev/null 2>&1; true"
     }
 
-    /// In every command of ours, never in yours (a path with "plainnotch" in it isn't enough).
-    static let usageMark = "/usage?src=\(marker)"
+    static let usageMark = "/usage\(hookMark)"
     static let wrapperHead = "plainnotch_in=$(cat); "
 
     /// Your own status line, untouched, after ours: your command goes in verbatim on its own lines inside
@@ -187,6 +188,14 @@ enum HookInstaller {
         guard command.hasPrefix(wrapperHead), command.contains(usageMark), command.hasSuffix("\n}"),
               let newline = command.firstIndex(of: "\n") else { return nil }
         return String(command[command.index(after: newline)..<command.index(command.endIndex, offsetBy: -2)])
+    }
+
+    /// Exactly our silent command, whatever the port. Our mark alone isn't enough: Nosy Notch, installed after us,
+    /// wraps our command and yours in its own.
+    static func isSilentStatusLine(_ command: String) -> Bool {
+        let parts = statusLineCommand(port: 0).components(separatedBy: ":0/")
+        guard command.hasPrefix(parts[0] + ":"), command.hasSuffix("/" + parts[1]) else { return false }
+        return command.dropFirst(parts[0].count + 1).dropLast(parts[1].count + 1).allSatisfy(\.isNumber)
     }
 
     /// A trailing backslash would swallow the closing brace; such a command stays as it is.
@@ -222,8 +231,10 @@ enum HookInstaller {
         let next: String
         if let original = unwrappedStatusLine(command) {
             next = statusLineCommand(port: port, wrapping: original)
-        } else if command.contains(usageMark) {
+        } else if isSilentStatusLine(command) {
             next = statusLineCommand(port: port)
+        } else if command.contains(usageMark) {
+            return false   // somebody else's wrapper around ours: it still forwards the JSON
         } else {
             guard canWrap(command) else { return false }
             next = statusLineCommand(port: port, wrapping: command)
@@ -241,7 +252,7 @@ enum HookInstaller {
         if let original = unwrappedStatusLine(command) {
             line["command"] = original
             settings["statusLine"] = line
-        } else {
+        } else if isSilentStatusLine(command) {
             settings["statusLine"] = nil
         }
     }
@@ -269,7 +280,7 @@ enum HookInstaller {
         var hooks = (settings["hooks"] as? [String: Any]) ?? [:]
 
         for event in events {
-            var groups = ((hooks[event.name] as? [[String: Any]]) ?? []).filter { !isOurs($0) }
+            var groups = ((hooks[event.name] as? [[String: Any]]) ?? []).compactMap(withoutOurs)
             var group: [String: Any] = [
                 "hooks": [["type": "command", "command": command(for: event.name, port: port),
                            "timeout": timeout(for: event.name)]],
@@ -288,7 +299,7 @@ enum HookInstaller {
 
         for (name, value) in hooks {
             guard let groups = value as? [[String: Any]] else { continue }
-            let remaining = groups.filter { !isOurs($0) }
+            let remaining = groups.compactMap(withoutOurs)
             hooks[name] = remaining.isEmpty ? nil : remaining
         }
         settings["hooks"] = hooks.isEmpty ? nil : hooks
@@ -298,11 +309,18 @@ enum HookInstaller {
     // MARK: - Helpers
 
     fileprivate static func isOurs(_ group: [String: Any]) -> Bool {
-        let hooks = (group["hooks"] as? [[String: Any]]) ?? []
-        return hooks.contains { hook in
-            let command = (hook["command"] as? String) ?? ""
-            return command.contains(marker)
-        }
+        ((group["hooks"] as? [[String: Any]]) ?? []).contains(where: isOurHook)
+    }
+
+    fileprivate static func isOurHook(_ hook: [String: Any]) -> Bool {
+        ((hook["command"] as? String) ?? "").contains(hookMark)
+    }
+
+    /// The group without our hooks; nil if nothing of yours is left in it. Must match the CLI.
+    fileprivate static func withoutOurs(_ group: [String: Any]) -> [String: Any]? {
+        guard isOurs(group), let hooks = group["hooks"] as? [[String: Any]] else { return group }
+        let yours = hooks.filter { !isOurHook($0) }
+        return yours.isEmpty ? nil : group.merging(["hooks": yours]) { $1 }
     }
 
     fileprivate static func load(_ url: URL) throws -> [String: Any] {
@@ -320,21 +338,23 @@ enum HookInstaller {
     fileprivate static func save(_ settings: [String: Any], to url: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Write through a link (settings kept in a dotfiles repository) instead of replacing it with a file.
+        let target = url.resolvingSymlinksInPath()
 
         // Keep a backup of the file as it was before we touched it. Once our hooks are in, the backup stays:
         // reconnecting would otherwise replace it with a copy that already has them.
         if fm.fileExists(atPath: url.path) {
             let backup = url.appendingPathExtension("plainnotch.bak")
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            let touched = text.contains(marker)
+            let touched = text.contains(hookMark)
             if !touched || !fm.fileExists(atPath: backup.path) {
                 try? fm.removeItem(at: backup)
-                try fm.copyItem(at: url, to: backup)
+                try fm.copyItem(at: target, to: backup)
             }
         }
 
         let data = try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .withoutEscapingSlashes])
-        try data.write(to: url, options: .atomic)
+        try data.write(to: target, options: .atomic)
     }
 }
 
@@ -388,7 +408,7 @@ extension HookInstaller {
             var file = try load(hooksURL)
             var hooks = (file["hooks"] as? [String: Any]) ?? [:]
             for event in events {
-                var groups = ((hooks[event.name] as? [[String: Any]]) ?? []).filter { !isOurs($0) }
+                var groups = ((hooks[event.name] as? [[String: Any]]) ?? []).compactMap(withoutOurs)
                 var group: [String: Any] = [
                     "hooks": [["type": "command", "command": command(for: event.name, port: port, agent: .codex),
                                "timeout": timeout(for: event.name, default: event.timeout)]],
@@ -407,7 +427,7 @@ extension HookInstaller {
             guard var hooks = file["hooks"] as? [String: Any] else { return }
             for (name, value) in hooks {
                 guard let groups = value as? [[String: Any]] else { continue }
-                let remaining = groups.filter { !isOurs($0) }
+                let remaining = groups.compactMap(withoutOurs)
                 hooks[name] = remaining.isEmpty ? nil : remaining
             }
             file["hooks"] = hooks.isEmpty ? nil : hooks
@@ -478,13 +498,9 @@ extension HookInstaller {
             ].joined(separator: " ")
         }
 
-        private static func isOurs(_ entry: [String: Any]) -> Bool {
-            ((entry["command"] as? String) ?? "").contains(marker)
-        }
-
         static var hasOurHooks: Bool {
             guard let hooks = (try? load(hooksURL))?["hooks"] as? [String: Any] else { return false }
-            return hooks.values.contains { (($0 as? [[String: Any]]) ?? []).contains(where: isOurs) }
+            return hooks.values.contains { (($0 as? [[String: Any]]) ?? []).contains(where: isOurHook) }
         }
 
         /// `isInstalled`, re-read at most every 30 s (asked for every Cursor event).
@@ -506,7 +522,7 @@ extension HookInstaller {
             var file = try load(hooksURL)
             var hooks = (file["hooks"] as? [String: Any]) ?? [:]
             for event in events {
-                var entries = ((hooks[event] as? [[String: Any]]) ?? []).filter { !isOurs($0) }
+                var entries = ((hooks[event] as? [[String: Any]]) ?? []).filter { !isOurHook($0) }
                 entries.append(["command": command(for: event, port: port), "timeout": permissionEvents.contains(event) ? 60 : 5])
                 hooks[event] = entries
             }
@@ -521,7 +537,7 @@ extension HookInstaller {
             guard var hooks = file["hooks"] as? [String: Any] else { return }
             for (name, value) in hooks {
                 guard let entries = value as? [[String: Any]] else { continue }
-                let remaining = entries.filter { !isOurs($0) }
+                let remaining = entries.filter { !isOurHook($0) }
                 hooks[name] = remaining.isEmpty ? nil : remaining
             }
             file["hooks"] = hooks

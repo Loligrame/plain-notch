@@ -112,6 +112,15 @@ struct ToolActivity: Equatable {
         self.detail = detail
     }
 
+    /// What a permission request is about. The description is the agent's own text, so the command itself is shown,
+    /// with all its lines.
+    static func question(name: String, input: [String: Any]) -> String {
+        let tool = ToolActivity(name: name, input: input)
+        let command = (input["command"] as? String).flatMap { name == "apply_patch" || $0.isEmpty ? nil : $0 }
+        let target = command.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ⏎ ") } ?? tool.detail
+        return "May I use \(tool.displayName)\(target.map { ": \($0)" } ?? "")?"
+    }
+
     private static func describe(name: String, input: [String: Any]) -> String? {
         func str(_ key: String) -> String? {
             guard let v = input[key] as? String, !v.isEmpty else { return nil }
@@ -175,7 +184,7 @@ struct TodoProgress: Equatable {
         case "TodoWrite": replace(input["todos"])
         case "update_plan": replace(input["plan"])
         case "TaskCreate":
-            created += 1
+            created &+= 1   // `taskId` below can be any number, also the largest one
             steps[String(created)] = "pending"
         case "TaskUpdate":
             guard let id = input["taskId"] as? String, let status = input["status"] as? String else { return }

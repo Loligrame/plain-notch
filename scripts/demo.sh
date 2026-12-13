@@ -28,4 +28,4 @@ ev PostToolUse '"tool_name":"Bash"'; sleep 1.5
 ev Stop '"last_assistant_message":"Parser refactored, all 42 tests pass."'
 sleep 8
 ev SessionEnd
-echo "✓ Demo fertig"
+echo "✓ Demo done"

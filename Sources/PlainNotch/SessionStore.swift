@@ -57,6 +57,7 @@ final class SessionStore: ObservableObject {
     var primary: Session? { ordered.first }
     var hasActivity: Bool { sessions.values.contains { $0.state.isActive } }
     var hasWaiting: Bool { sessions.values.contains { if case .waiting = $0.state { return true }; return false } }
+    var hasError: Bool { sessions.values.contains { if case .error = $0.state { return true }; return false } }
     var unseen: [Session] { ordered.filter(\.isUnseen) }
 
     func handle(_ event: HookEvent) {
@@ -98,10 +99,8 @@ final class SessionStore: ObservableObject {
 
         case "PermissionRequest":
             // Fires the moment Claude Code shows a permission dialog (the Notification hook may lag behind).
-            let tool = ToolActivity(name: event.toolName ?? "Tool", input: event.toolInput)
-            let target = tool.detail.map { ": \($0)" } ?? ""
             let alreadyWaiting: Bool = { if case .waiting = s.state { return true }; return false }()
-            s.state = .waiting(message: "May I use \(tool.displayName)\(target)?")
+            s.state = .waiting(message: ToolActivity.question(name: event.toolName ?? "Tool", input: event.toolInput))
             if !alreadyWaiting { transition = .needsAttention(s) }
 
         case "Notification":
@@ -179,6 +178,13 @@ final class SessionStore: ObservableObject {
         guard var s = sessions[id], case .waiting = s.state else { return }
         s.state = allowed ? .tool(tool) : .thinking
         s.lastUpdate = Clock.now()
+        sessions[id] = s
+    }
+
+    /// Back to a request that still waits after another one of the same session was answered.
+    func wait(_ id: String, question: String) {
+        guard var s = sessions[id] else { return }
+        s.state = .waiting(message: question)
         sessions[id] = s
     }
 

@@ -15,6 +15,8 @@ const PORT = 7824;
 const BASE = `http://127.0.0.1:${PORT}`;
 const LABEL = 'io.github.loligrame.plainnotch';
 const MARKER = 'plainnotch';
+// In every command of ours, never in yours (a path with "plainnotch" in it isn't enough).
+const HOOK_MARK = `?src=${MARKER}`;
 
 const HOME = os.homedir();
 const DATA_DIR = path.join(HOME, '.plainnotch');
@@ -102,7 +104,7 @@ const permissionCommand = (agent = 'claude') => {
 const STATUS_LINE_COMMAND =
   "curl -s -m 1 -X POST -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- " +
   `'http://127.0.0.1:${PORT}/usage?src=${MARKER}' >/dev/null 2>&1; true`;
-const USAGE_MARK = `/usage?src=${MARKER}`;
+const USAGE_MARK = `/usage${HOOK_MARK}`;
 const WRAPPER_HEAD = 'plainnotch_in=$(cat); ';
 // Your command goes in verbatim on its own lines inside { … }: no quoting, output and exit status stay yours.
 const wrapStatusLine = (original) =>
@@ -112,13 +114,17 @@ function unwrapStatusLine(command) {
   if (!command.startsWith(WRAPPER_HEAD) || !command.includes(USAGE_MARK) || !command.endsWith('\n}')) return null;
   return command.slice(command.indexOf('\n') + 1, -2);
 }
+// Exactly our silent command, whatever the port. Our mark alone isn't enough: Nosy Notch, installed after us,
+// wraps our command and yours in its own. Must match HookInstaller.isSilentStatusLine.
+const isSilentStatusLine = (command) => command.replace(/:\d+\/usage/, `:${PORT}/usage`) === STATUS_LINE_COMMAND;
 /** Our silent status line, or yours wrapped. Other kinds, and commands ending in a backslash, stay as they are. */
 function withUsageStatusLine(line) {
   if (!line) return { type: 'command', command: STATUS_LINE_COMMAND };
   if (line.type !== 'command' || typeof line.command !== 'string') return line;
   const original = unwrapStatusLine(line.command);
   if (original !== null) return { ...line, command: wrapStatusLine(original) };
-  if (line.command.includes(USAGE_MARK)) return { ...line, command: STATUS_LINE_COMMAND };
+  if (isSilentStatusLine(line.command)) return { ...line, command: STATUS_LINE_COMMAND };
+  if (line.command.includes(USAGE_MARK)) return line; // somebody else's wrapper around ours: it still forwards the JSON
   if (line.command.trim().endsWith('\\')) return line;
   return { ...line, command: wrapStatusLine(line.command) };
 }
@@ -126,7 +132,8 @@ function withUsageStatusLine(line) {
 function withoutUsageStatusLine(line) {
   if (typeof line?.command !== 'string' || !line.command.includes(USAGE_MARK)) return line;
   const original = unwrapStatusLine(line.command);
-  return original === null ? undefined : { ...line, command: original };
+  if (original !== null) return { ...line, command: original };
+  return isSilentStatusLine(line.command) ? undefined : line;
 }
 // Cursor's agent: ~/.cursor/hooks.json, camelCase events, JSON expected on stdout. Must match HookInstaller.Cursor.
 const CURSOR_EVENTS = [
@@ -166,7 +173,6 @@ function cursorPermissionCommand() {
 const cursorDir = () => path.join(HOME, '.cursor');
 const cursorAvailable = () => fs.existsSync(cursorDir()) || fs.existsSync('/Applications/Cursor.app');
 const cursorHooksFile = () => path.join(cursorDir(), 'hooks.json');
-const ownEntry = (e) => typeof e?.command === 'string' && e.command.includes(MARKER);
 function cursorHooksInstalled() {
   const hooks = readSettings(cursorHooksFile()).hooks || {};
   return CURSOR_EVENTS.every((name) => (hooks[name] || []).some((e) => e?.command === cursorCommand(name)));
@@ -175,7 +181,7 @@ function installCursorHooks() {
   const file = cursorHooksFile();
   const settings = readSettings(file);
   const hooks = settings.hooks || {};
-  for (const name of CURSOR_EVENTS) hooks[name] = [...(hooks[name] || []).filter((e) => !ownEntry(e)), { command: cursorCommand(name), timeout: CURSOR_PERMISSION_EVENTS.has(name) ? 60 : 5 }];
+  for (const name of CURSOR_EVENTS) hooks[name] = [...(hooks[name] || []).filter((e) => !isOurHook(e)), { command: cursorCommand(name), timeout: CURSOR_PERMISSION_EVENTS.has(name) ? 60 : 5 }];
   settings.version = settings.version ?? 1;
   settings.hooks = hooks;
   writeSettings(file, settings);
@@ -188,7 +194,7 @@ function removeCursorHooks() {
   if (!settings.hooks) return;
   for (const name of Object.keys(settings.hooks)) {
     if (!Array.isArray(settings.hooks[name])) continue;
-    const rest = settings.hooks[name].filter((e) => !ownEntry(e));
+    const rest = settings.hooks[name].filter((e) => !isOurHook(e));
     if (rest.length) settings.hooks[name] = rest;
     else delete settings.hooks[name];
   }
@@ -389,15 +395,20 @@ function writeSettings(file, settings) {
   // Keep the file as it was before we touched it: once our hooks are in, the backup isn't replaced again.
   if (fs.existsSync(file)) {
     const backup = `${file}.plainnotch.bak`;
-    const touched = fs.readFileSync(file, 'utf8').includes(MARKER);
+    const touched = fs.readFileSync(file, 'utf8').includes(HOOK_MARK);
     if (!touched || !fs.existsSync(backup)) fs.copyFileSync(file, backup);
   }
   fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
 }
 
-const isOurs = (group) =>
-  Array.isArray(group?.hooks) &&
-  group.hooks.some((h) => typeof h?.command === 'string' && h.command.includes(MARKER));
+const isOurHook = (hook) => typeof hook?.command === 'string' && hook.command.includes(HOOK_MARK);
+/** The groups without our hooks; a group that held nothing else goes too. Must match HookInstaller.withoutOurs. */
+const withoutOurs = (groups) =>
+  groups.flatMap((group) => {
+    if (!Array.isArray(group?.hooks) || !group.hooks.some(isOurHook)) return [group];
+    const yours = group.hooks.filter((h) => !isOurHook(h));
+    return yours.length ? [{ ...group, hooks: yours }] : [];
+  });
 
 // Only the current command counts – hooks from an older version get replaced.
 const isCurrent = (command) => (group) => Array.isArray(group?.hooks) && group.hooks.some((h) => h?.command === command);
@@ -435,7 +446,7 @@ function installHooksIn(file, events = HOOK_EVENTS, agent = 'claude') {
   const settings = readSettings(file);
   const hooks = settings.hooks || {};
   for (const [name, matcher, timeout = 5] of events) {
-    const groups = (hooks[name] || []).filter((g) => !isOurs(g));
+    const groups = withoutOurs(hooks[name] || []);
     const group = { hooks: [{ type: 'command', command: commandFor(name, agent), timeout: timeoutFor(name, timeout) }] };
     if (matcher) group.matcher = matcher;
     groups.push(group);
@@ -465,7 +476,7 @@ function removeHooksIn(file) {
   if (!settings.hooks && !ownStatusLine) return;
   settings.hooks = settings.hooks || {};
   for (const name of Object.keys(settings.hooks)) {
-    const groups = Array.isArray(settings.hooks[name]) ? settings.hooks[name].filter((g) => !isOurs(g)) : settings.hooks[name];
+    const groups = Array.isArray(settings.hooks[name]) ? withoutOurs(settings.hooks[name]) : settings.hooks[name];
     if (Array.isArray(groups) && groups.length === 0) delete settings.hooks[name];
     else settings.hooks[name] = groups;
   }

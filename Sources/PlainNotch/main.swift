@@ -50,7 +50,7 @@ if let index = arguments.firstIndex(of: "--record-settings") {
     exit(0)
 }
 
-// `PlainNotch --record <out-dir> [scene …]`: render every animation to PNG frames (see scripts/record-gifs.sh).
+// `PlainNotch --record <out-dir> [scene …]`: render every animation to PNG frames.
 if let index = arguments.firstIndex(of: "--record") {
     let rest = Array(arguments.dropFirst(index + 1))
     let output = URL(fileURLWithPath: rest.first ?? "docs/frames", isDirectory: true)

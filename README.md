@@ -23,26 +23,31 @@ Click the notch for your sessions, the 5-hour and weekly limits, and the time ea
 it closes.
 
 Click a session to go to it. A session from Claude's VS Code extension opens on its own tab; the others bring their app
-to the front.
+to the front. A reply you write in the notch is typed into the terminal for you. For a VS Code tab it is copied, and you
+paste it.
 
 ![The open list with both limits and their reset times](docs/open.png)
 
-Three things still open on their own: a finished task, a permission request, and an error. You can allow or deny a
-command right there.
+The notch still opens on its own when there is news: a finished task, a permission request, an error, or a usage limit
+that has reset. You can allow or deny a command right there. Charging, headphones, the end of the focus timer, a meeting
+that starts and a file you drag towards it open it too. You start the timer yourself; the others have a switch in the
+settings.
 
 ## What changed from Nosy Notch
 
 - The list opens on a click, not on hover.
-- The closed notch shows your 5-hour usage all the time. It replaces the clock and the album cover.
+- The closed notch shows your 5-hour usage. It replaces the clock and the album cover. A running focus timer takes its
+  place while no agent works.
 - A click on a VS Code session opens its tab.
+- A permission request shows the command itself, not the agent's description of it.
 - Reset times are always visible in the open list.
 - The mascot, its levels and the confetti are gone.
 - It has its own port, hooks and settings, so it can be installed next to Nosy Notch.
 
 ## Install
 
-You need macOS 14 or later, [Node.js](https://nodejs.org) 18 or later, and a MacBook with a notch to see the usage all
-the time.
+You need macOS 14 or later, [Node.js](https://nodejs.org) 18 or later, and a MacBook with a notch to see the usage when
+nothing is running.
 
 ```bash
 npx github:Loligrame/plain-notch
@@ -57,6 +62,9 @@ npx github:Loligrame/plain-notch status      # what is installed and running
 npx github:Loligrame/plain-notch autostart   # start at login
 npx github:Loligrame/plain-notch uninstall   # remove the app, the hooks and autostart
 ```
+
+Coming from Nosy Notch? Run `npx nosynotch uninstall` before you install Plain Notch. If you remove it afterwards, a
+status line of your own can get lost.
 
 The app is not signed with an Apple Developer ID.
 
@@ -80,7 +88,7 @@ and from Apple's iTunes Search, when the music player is on.
 
 ```bash
 swift test
-node --test Tests/cli.test.js
+node --test Tests/*.test.js
 ./scripts/build-app.sh --open
 ```
 

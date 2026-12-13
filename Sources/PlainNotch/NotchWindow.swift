@@ -165,11 +165,12 @@ final class NotchWindowController {
         if near != model.fileDragNear { model.fileDragNear = near }
     }
 
-    /// Where a click opens the list. A hidden virtual notch has no height, so the menu bar's middle counts.
+    /// Where a click opens the list and the pointer keeps it open: the notch and a few points around it, so the
+    /// very top edge of the screen counts. A hidden virtual notch has no height, so the menu bar's middle counts.
     private var clickRect: NSRect {
         var rect = notchRect
         if rect.height < 1 { rect.size.height = model.notchSize.height; rect.origin.y -= model.notchSize.height }
-        return rect
+        return rect.insetBy(dx: -6, dy: -6)
     }
 
     @discardableResult
@@ -181,7 +182,7 @@ final class NotchWindowController {
 
     private func updateHover() {
         let mouse = NSEvent.mouseLocation
-        let inside = clickRect.insetBy(dx: -6, dy: -6).contains(mouse)
+        let inside = clickRect.contains(mouse)
 
         // A drag that ended over our own window never reaches the global monitor – the button state tells.
         if model.fileDragNear, NSEvent.pressedMouseButtons & 1 == 0 {

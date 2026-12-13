@@ -22,7 +22,7 @@ jobs:
       - name: Tests
         run: |
           swift test
-          node --test Tests/cli.test.js
+          node --test Tests/*.test.js
 
       - name: Build universal binary (arm64 + x86_64)
         run: |

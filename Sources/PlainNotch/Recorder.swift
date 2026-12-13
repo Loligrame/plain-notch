@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Renders every notch animation into PNG frames so `scripts/record-gifs.sh` can turn them into GIFs
-/// for the README and MP4s for the website.
+/// Renders every notch animation into PNG frames, e.g. for the pictures in the README.
 ///
 /// `PlainNotch --record <out-dir> [scene …]` plays scripted hook events into a fresh store per scene and shows the
 /// real `NotchView` on a fake menu bar in a regular window. Frames are rendered deterministically: frame N shows

@@ -11,7 +11,7 @@ final class NotchViewModel: ObservableObject {
         case compact
         /// Hover: list of all sessions.
         case expanded
-        /// A turn just finished – checkmark + confetti.
+        /// A turn just finished – checkmark.
         case celebrating
         /// Claude needs permission / input.
         case attention
@@ -141,6 +141,9 @@ final class NotchViewModel: ObservableObject {
 
     func sendReply(_ text: String) {
         guard let session = chatSession else { return }
+        if Preferences.replyMode != "background", let tab = EditorTab(session) {
+            return chatStatus = ReplySender.copy(text, for: tab).message
+        }
         if session.isBusy {
             chatStatus = replyQueue.add(text, to: session.id)
                 ? "Goes out when \(session.agent.name) is done"
@@ -319,13 +322,16 @@ final class NotchViewModel: ObservableObject {
             guard let self else { return }
             self.objectWillChange.send()   // size depends on whether buttons are shown
             // A request for a session that was already "waiting" brings no new transition – show it anyway.
-            if self.attention == nil, let approval = approvals.pending.last,
-               let session = self.store.sessions[approval.sessionID] {
-                self.handle(.needsAttention(session))
-            } else {
-                self.recompute()
-            }
+            if self.attention == nil { self.showPendingApproval() }
+            self.recompute()
         }
+    }
+
+    /// Shows the newest request that still waits for an answer, if any.
+    private func showPendingApproval() {
+        guard let approval = approvals.pending.last, store.sessions[approval.sessionID] != nil else { return }
+        store.wait(approval.sessionID, question: approval.question)
+        if let session = store.sessions[approval.sessionID] { handle(.needsAttention(session)) }
     }
 
     /// The permission request shown with Allow / Deny buttons, if any.
@@ -523,13 +529,12 @@ final class NotchViewModel: ObservableObject {
     /// The session the compact notch is about (the quiet "done" wins for its few seconds, then unseen ones).
     var compactSession: Session? {
         if let quiet = quietDone { return store.sessions[quiet.id] ?? quiet }
-        if !store.hasActivity && !store.hasWaiting, let unseen = store.unseen.first { return unseen }
-        return store.primary
+        return showsUnseenDot ? store.unseen.first : store.primary
     }
 
-    /// Nothing running, but something finished that you haven't looked at yet: the green dot.
+    /// Nothing running or failed, but something finished that you haven't looked at yet: the green dot.
     var showsUnseenDot: Bool {
-        quietDone == nil && !store.hasActivity && !store.hasWaiting && !store.unseen.isEmpty
+        quietDone == nil && !store.hasActivity && !store.hasWaiting && !store.hasError && !store.unseen.isEmpty
     }
 
     func showLimitReset(agent: Agent, window: String) {
@@ -545,12 +550,14 @@ final class NotchViewModel: ObservableObject {
         // ✕ on a permission request: hand it back to the terminal / Codex prompt right away.
         if let approval = attentionApproval { approvals.release(approval.id) }
         endFlash()
+        showPendingApproval()
     }
 
     func decide(_ approval: PendingApproval, _ decision: ApprovalDecision) {
         approvals.decide(approval.id, decision)
         store.resume(approval.sessionID, allowed: decision != .deny, tool: approval.tool)
         endFlash()
+        showPendingApproval()
     }
 
     /// Tap the player's audio only while it plays and the live equalizer is on (and we run as an .app –
@@ -636,6 +643,7 @@ final class NotchViewModel: ObservableObject {
                     self.approvals.release(approval.id)
                 }
                 self.endFlash()
+                self.showPendingApproval()
             }
         }
         flashWork = work

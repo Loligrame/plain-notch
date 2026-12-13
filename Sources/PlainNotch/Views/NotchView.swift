@@ -674,6 +674,8 @@ struct AttentionView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(2)
+                        .truncationMode(.middle)   // the end of a long command matters as much as its start
+                        .help(message)
                 }
             }
             Spacer(minLength: 0)

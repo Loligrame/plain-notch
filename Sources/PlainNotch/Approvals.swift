@@ -35,6 +35,7 @@ struct PendingApproval: Identifiable, Equatable {
     let sessionID: String
     let agent: Agent
     let tool: ToolActivity
+    let question: String
     /// Claude Code's "always allow" suggestions we can safely pass back (rules / directories, never mode switches).
     let alwaysRules: [[String: Any]]
     let createdAt = Clock.now()
@@ -79,6 +80,7 @@ final class ApprovalCenter: ObservableObject {
         let rules = event.agent == .claude ? event.permissionSuggestions.filter(Self.isSafeAlwaysRule) : []
         let approval = PendingApproval(sessionID: event.sessionID, agent: event.agent,
                                        tool: ToolActivity(name: event.toolName ?? "Tool", input: event.toolInput),
+                                       question: ToolActivity.question(name: event.toolName ?? "Tool", input: event.toolInput),
                                        alwaysRules: rules)
         replies[approval.id] = reply
         let work = DispatchWorkItem { [weak self] in

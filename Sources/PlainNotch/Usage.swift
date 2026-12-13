@@ -112,11 +112,16 @@ final class UsageStore: ObservableObject {
             onContext?(id, used)
         }
         guard let limits = json["rate_limits"] as? [String: Any] else { return }
-        func window(_ key: String) -> UsageWindow? {
+        func window(_ key: String, stored: UsageWindow?) -> UsageWindow? {
             guard let w = limits[key] as? [String: Any], let used = Self.number(w["used_percentage"]) else { return nil }
-            return UsageWindow(usedPercent: used, resetsAt: Self.date(w["resets_at"]))
+            let new = UsageWindow(usedPercent: used, resetsAt: Self.date(w["resets_at"]))
+            // An old terminal redraws the limits of its last answer: a window that's over never replaces a running one.
+            let now = Clock.now()
+            if let stored, let ends = stored.resetsAt, ends > now, let over = new.resetsAt, over <= now { return stored }
+            return new
         }
-        let usage = AgentUsage(fiveHour: window("five_hour"), week: window("seven_day"))
+        let usage = AgentUsage(fiveHour: window("five_hour", stored: claude?.fiveHour),
+                               week: window("seven_day", stored: claude?.week))
         if !usage.isEmpty { set(usage, for: .claude) }
     }
 

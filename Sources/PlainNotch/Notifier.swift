@@ -177,7 +177,12 @@ struct EditorTab {
     }
 
     private static func projectName(_ path: String) -> String {
-        String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        // Claude goes by UTF-16 units: an emoji becomes two dashes. URLs split accents off their letters, Claude doesn't.
+        String(path.precomposedStringWithCanonicalMapping.utf16.map { unit in
+            guard let scalar = Unicode.Scalar(unit), scalar.isASCII else { return "-" }
+            let character = Character(scalar)
+            return character.isLetter || character.isNumber ? character : "-"
+        })
     }
 
     /// The link goes to the window used last, so bring the project's window to the front first.

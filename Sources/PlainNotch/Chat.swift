@@ -110,9 +110,19 @@ enum ReplySender {
         typeIntoApp(text, session: session, returnFocus: returnFocus, completion: completion)
     }
 
+    /// The tab opens at its own pace, and a paste that comes too early would land in your code. So you paste yourself.
+    static func copy(_ text: String, for tab: EditorTab) -> Result {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        tab.open()
+        return .failed("Copied. Press ⌘V in the tab.")
+    }
+
     /// Brings the session's app to the front, pastes the text into it and presses Return.
     private static func typeIntoApp(_ text: String, session: Session, returnFocus: Bool,
                                     completion: @escaping @MainActor (Result) -> Void) {
+        // Queued in background mode, then the setting changed.
+        if EditorTab(session) != nil { return completion(.failed("Open the session's tab to send this.")) }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         guard AXIsProcessTrustedWithOptions(options) else { return completion(.needsAccessibility) }
 
