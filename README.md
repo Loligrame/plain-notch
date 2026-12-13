@@ -6,6 +6,9 @@ tells you how much of your 5-hour Claude limit is used.
 **Click the notch to see your sessions, then click a session to jump to it.** If it runs in Claude's VS Code extension,
 its own tab opens. Moving the pointer over the notch does nothing.
 
+**Each Claude session goes by its conversation title, not its folder name.** Five sessions in one project? You can tell
+which is which. Rename a session in Claude and the notch uses your name.
+
 ```bash
 npx github:Loligrame/plain-notch
 ```
@@ -38,7 +41,7 @@ The number turns red from 85 %. It fades when it is more than 15 minutes old.
 Move the pointer away and the list closes. You can also write a reply in the notch. It is typed into the terminal for
 you; for a VS Code tab it is copied, and you paste it.
 
-![The open list with both limits and their reset times](docs/open.png)
+![The open list: two sessions in one folder, each with its own title, and both limits with their reset times](docs/open.png)
 
 The notch opens on its own when there is news: a finished task, a permission request, an error, or a usage limit that has
 reset. Charging, headphones, the end of the focus timer, a meeting
@@ -51,7 +54,8 @@ settings.
 - The closed notch shows your 5-hour usage. It replaces the clock and the album cover. A running focus timer takes its
   place while no agent works.
 - A click on a VS Code session opens its tab, not just VS Code.
-- A Claude session shows its title, so several sessions in one folder are easy to tell apart.
+- A Claude session shows its conversation title instead of its folder name. Until Claude has written a title, and for
+  Codex and Cursor, you see the folder.
 - A permission request shows the command itself, not the agent's description of it.
 - Reset times are always visible in the open list.
 - The mascot, its levels and the confetti are gone.

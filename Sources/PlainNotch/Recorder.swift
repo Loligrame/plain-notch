@@ -278,6 +278,13 @@ final class Recorder {
                       lastAssistantMessage: last, error: error, errorDetails: details)
         }
         let prompt = ev("UserPromptSubmit")
+        /// A prompt in a session whose transcript already holds a title.
+        func titled(_ id: String, _ title: String) -> HookEvent {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("plain-notch-demo-\(id).jsonl")
+            try? Data(#"{"type":"ai-title","aiTitle":"\#(title)"}\#n"#.utf8).write(to: file)
+            let json = ["hook_event_name": "UserPromptSubmit", "session_id": id, "cwd": cwd, "transcript_path": file.path]
+            return HookEvent(data: (try? JSONSerialization.data(withJSONObject: json)) ?? Data()) ?? prompt
+        }
 
         return [
             Scene(name: "clock", duration: 11, height: 250, stillAt: 5.6, clockAt: (9, 41, 57), steps: [
@@ -415,6 +422,13 @@ final class Recorder {
                 (0.1, { $0.usage.set(Self.demoUsage(8), for: .claude) }),
                 (5.0, { $0.usage.set(Self.demoUsage(92), for: .claude) }),
                 (6.6, { $0.isHovering = true }),
+            ]),
+            // The open list: two sessions in one folder, each under its own title.
+            Scene(name: "open", duration: 4, height: 300, hoverAt: 1.0, stillAt: 3.5, steps: [
+                (0.0, titled("a", "Fix the login loop")),
+                (0.1, titled("b", "Write the release notes")),
+            ], actions: [
+                (0.1, { $0.usage.set(Self.demoUsage(42), for: .claude) }),
             ]),
             Scene(name: "limit-reset", duration: 5.5, stillAt: 3.0, limitResetAt: 0.6, steps: []),
             Scene(name: "charging", duration: 4.5, stillAt: 2.0, steps: [], actions: [
