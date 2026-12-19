@@ -96,6 +96,46 @@ final class NotchBehaviourTests: XCTestCase {
         XCTAssertNotEqual(model.presentation, .attention)
     }
 
+    // MARK: Questions (AskUserQuestion)
+
+    private let questions: [[String: Any]] = [
+        ["question": "Which colour?", "header": "Colour", "multiSelect": false,
+         "options": [["label": "Amber", "description": "warm"], ["label": "Blue", "description": "cold"]]],
+        ["question": "Which sizes?", "header": "Sizes", "multiSelect": true,
+         "options": [["label": "S", "description": ""], ["label": "M", "description": ""], ["label": "L", "description": ""]]],
+    ]
+
+    private func askQuestions(reply: @escaping (String?) -> Void = { _ in }) throws {
+        let request = try event("PermissionRequest", "a", ["tool_name": "AskUserQuestion", "tool_input": ["questions": questions]])
+        store.handle(request)
+        approvals.add(request, reply: reply)
+    }
+
+    func testAQuestionShowsTheQuestionAndItsChoices() throws {
+        try askQuestions()
+        let approval = try XCTUnwrap(model.attentionApproval)
+        XCTAssertEqual(approval.questions.map(\.text), ["Which colour?", "Which sizes?"])
+        XCTAssertEqual(approval.questions.map(\.options), [["Amber", "Blue"], ["S", "M", "L"]])
+        XCTAssertEqual(approval.questions.map(\.multiSelect), [false, true])
+        XCTAssertEqual(store.sessions["a"]?.statusDetail, "Which colour?")
+    }
+
+    /// Answers go back as the tool's input: question text → chosen label(s), joined with ", " (Agent SDK docs).
+    func testAnswersInTheNotchGoBackToClaude() throws {
+        var answer: String?
+        try askQuestions { answer = $0 }
+        model.decide(try XCTUnwrap(model.attentionApproval), .answer(["Which colour?": "Blue", "Which sizes?": "S, L"]))
+        let raw = try XCTUnwrap(answer)
+        let json = try XCTUnwrap(raw.split(separator: " ", maxSplits: 1).last)
+        let output = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let decision = try XCTUnwrap((output["hookSpecificOutput"] as? [String: Any])?["decision"] as? [String: Any])
+        XCTAssertEqual(decision["behavior"] as? String, "allow")
+        let input = try XCTUnwrap(decision["updatedInput"] as? [String: Any])
+        XCTAssertEqual(input["answers"] as? [String: String], ["Which colour?": "Blue", "Which sizes?": "S, L"])
+        XCTAssertEqual((input["questions"] as? [[String: Any]])?.count, 2)
+        XCTAssertNotEqual(model.presentation, .attention)
+    }
+
     func testTheOtherWaitingRequestComesBackAfterAnAnswer() throws {
         try ask("a", "swift test")
         try ask("b", "swift build")

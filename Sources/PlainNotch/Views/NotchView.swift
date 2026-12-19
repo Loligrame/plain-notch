@@ -631,8 +631,15 @@ struct AttentionView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let approval {
-                ApprovalButtons(approval: approval, head: head, onDecide: onDecide)
+            if let approval, !approval.questions.isEmpty {
+                QuestionPanel(approval: approval, place: TerminalActivator.placeName(session), onDecide: onDecide,
+                              onElsewhere: { TerminalActivator.activate(session); onDismiss() })
+                    .id(approval.id)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            } else if let approval {
+                ApprovalButtons(approval: approval, place: TerminalActivator.placeName(session), head: head, onDecide: onDecide)
                     .padding(.horizontal, 22)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -673,7 +680,7 @@ struct AttentionView: View {
                         .foregroundStyle(Theme.amber)
                 }
                 .lineLimit(1)
-                if case .waiting(let message) = session.state {
+                if case .waiting(let message) = session.state, approval?.questions.isEmpty ?? true {
                     Text(message)
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.7))
@@ -691,9 +698,10 @@ struct AttentionView: View {
     }
 }
 
-/// "or answer in the terminal" – or, with head gestures on and AirPods connected, "Nod to allow".
+/// "or answer in VS Code" (the app the session runs in) – or, with head gestures on and AirPods connected, "Nod to allow".
 struct ApprovalHint: View {
     let approval: PendingApproval
+    let place: String
     @ObservedObject var head: HeadGestures
 
     var body: some View {
@@ -708,12 +716,12 @@ struct ApprovalHint: View {
             .foregroundStyle(Theme.amber.opacity(0.85))
             .transition(.opacity)
         } else {
-            Self.fallback(approval)
+            Self.fallback(approval, place: place)
         }
     }
 
-    static func fallback(_ approval: PendingApproval) -> some View {
-        Text(approval.agent == .codex ? "or answer in Codex" : "or answer in the terminal")
+    static func fallback(_ approval: PendingApproval, place: String) -> some View {
+        Text(approval.agent == .codex ? "or answer in Codex" : "or answer in \(place)")
             .font(.system(size: 11))
             .foregroundStyle(.white.opacity(0.35))
     }
@@ -722,15 +730,16 @@ struct ApprovalHint: View {
 /// Deny · (Always) · Allow for a permission request.
 struct ApprovalButtons: View {
     let approval: PendingApproval
+    let place: String
     var head: HeadGestures?
     var onDecide: (PendingApproval, ApprovalDecision) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             if let head {
-                ApprovalHint(approval: approval, head: head)
+                ApprovalHint(approval: approval, place: place, head: head)
             } else {
-                ApprovalHint.fallback(approval)
+                ApprovalHint.fallback(approval, place: place)
             }
             Spacer(minLength: 8)
             NotchButton(title: "Deny", style: .quiet) { onDecide(approval, .deny) }
@@ -739,6 +748,107 @@ struct ApprovalButtons: View {
             }
             NotchButton(title: "Allow", style: .prominent) { onDecide(approval, .allow) }
         }
+    }
+}
+
+/// AskUserQuestion in the notch: the question, one button per choice, one question after the other.
+/// A multi-select question gets check boxes and a Next / Send button.
+struct QuestionPanel: View {
+    let approval: PendingApproval
+    let place: String
+    var onDecide: (PendingApproval, ApprovalDecision) -> Void
+    var onElsewhere: () -> Void
+
+    @State private var step = 0
+    @State private var answers: [String: String] = [:]
+    @State private var picked: [String] = []
+
+    private var question: AskedQuestion { approval.questions[min(step, approval.questions.count - 1)] }
+    private var isLast: Bool { step >= approval.questions.count - 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question.text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: 34, alignment: .topLeading)   // two lines kept, so the card does not jump
+                .help(question.text)
+            ForEach(question.options, id: \.self) { label in
+                ChoiceButton(label: label, multiSelect: question.multiSelect, checked: picked.contains(label)) {
+                    question.multiSelect ? toggle(label) : answer(label)
+                }
+            }
+            HStack(spacing: 8) {
+                Button(action: onElsewhere) {
+                    Text("Answer in \(place)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .underline()
+                        .frame(minHeight: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 8)
+                if approval.questions.count > 1 {
+                    Text("\(step + 1) of \(approval.questions.count)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.4))
+                }
+                if question.multiSelect {
+                    NotchButton(title: isLast ? "Send" : "Next", style: .prominent) { answer(picked.joined(separator: ", ")) }
+                        .disabled(picked.isEmpty)
+                        .opacity(picked.isEmpty ? 0.4 : 1)
+                }
+            }
+        }
+    }
+
+    private func toggle(_ label: String) {
+        if let i = picked.firstIndex(of: label) { picked.remove(at: i) } else { picked.append(label) }
+    }
+
+    private func answer(_ value: String) {
+        answers[question.text] = value
+        picked = []
+        if isLast { onDecide(approval, .answer(answers)) } else { step += 1 }
+    }
+}
+
+/// One choice of a question: a full-width row, with a check box when several can be picked.
+struct ChoiceButton: View {
+    let label: String
+    let multiSelect: Bool
+    let checked: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if multiSelect {
+                    Image(systemName: checked ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(checked ? Theme.amber : .white.opacity(0.5))
+                }
+                Text(label)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.2 : 0.11)))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 

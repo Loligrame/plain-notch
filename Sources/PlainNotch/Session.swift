@@ -115,6 +115,7 @@ struct ToolActivity: Equatable {
     /// What a permission request is about. The description is the agent's own text, so the command itself is shown,
     /// with all its lines.
     static func question(name: String, input: [String: Any]) -> String {
+        if name == "AskUserQuestion", let first = AskedQuestion.parse(input).first { return first.text }
         let tool = ToolActivity(name: name, input: input)
         let command = (input["command"] as? String).flatMap { name == "apply_patch" || $0.isEmpty ? nil : $0 }
         let target = command.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ⏎ ") } ?? tool.detail

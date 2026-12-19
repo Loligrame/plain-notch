@@ -87,6 +87,14 @@ final class NotchViewModel: ObservableObject {
     /// Extra height for the Allow / Deny row.
     static let approvalRowHeight: CGFloat = 40
 
+    /// Allow / Deny row, or for a question: its text, one 28 pt row per choice (the longest question sets the
+    /// height, so the card does not jump between questions), the bottom row and a margin under it.
+    private var attentionRowHeight: CGFloat {
+        guard let approval = attentionApproval else { return 0 }
+        let choices = approval.questions.map(\.options.count).max() ?? 0
+        return choices == 0 ? Self.approvalRowHeight : 8 + 16 + CGFloat(choices) * 36 + 26 + 10
+    }
+
     @Published var notchSize = CGSize(width: 185, height: 32)
     @Published var hasPhysicalNotch = true
     @Published private(set) var presentation: Presentation = .hidden
@@ -301,7 +309,8 @@ final class NotchViewModel: ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send() } }
         }
         head.onGesture = { [weak self] gesture in
-            guard let self, let approval = self.attentionApproval else { return }
+            // A question needs a chosen answer, not a nod.
+            guard let self, let approval = self.attentionApproval, approval.questions.isEmpty else { return }
             self.decide(approval, gesture == .nod ? .allow : .deny)
         }
         media.onChange = { [weak self] in self?.recompute() }
@@ -430,7 +439,7 @@ final class NotchViewModel: ObservableObject {
         case .celebrating:
             return CGSize(width: wide, height: notchSize.height + 104)
         case .attention:
-            return CGSize(width: wide, height: notchSize.height + 88 + (attentionApproval != nil ? Self.approvalRowHeight : 0))
+            return CGSize(width: wide, height: notchSize.height + 88 + attentionRowHeight)
         case .failed, .limitReset:
             return CGSize(width: wide, height: notchSize.height + 88)
         case .dropZone:

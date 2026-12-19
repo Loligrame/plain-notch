@@ -129,6 +129,14 @@ enum TerminalActivator {
         return candidates(for: session).contains(bundleID)
     }
 
+    /// What to call the app the session runs in: "VS Code", "iTerm2" … or "the terminal" when unknown.
+    static func placeName(_ session: Session) -> String {
+        if session.hostBundleID == "com.microsoft.VSCode" { return "VS Code" }   // its process is called "Code"
+        return session.hostBundleID
+            .flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.localizedName }
+            ?? "the terminal"
+    }
+
     static func runs(_ session: Session, in bundleID: String) -> Bool {
         candidates(for: session).contains(bundleID)
     }

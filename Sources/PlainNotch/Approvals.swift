@@ -38,6 +38,10 @@ struct PendingApproval: Identifiable, Equatable {
     let question: String
     /// Claude Code's "always allow" suggestions we can safely pass back (rules / directories, never mode switches).
     let alwaysRules: [[String: Any]]
+    /// AskUserQuestion: Claude's questions, answered with buttons in the notch instead of Allow / Deny.
+    var questions: [AskedQuestion] = []
+    /// AskUserQuestion: the questions as Claude sent them – they go back with the answers.
+    var rawQuestions: [Any] = []
     let createdAt = Clock.now()
 
     var canAlwaysAllow: Bool { !alwaysRules.isEmpty }
@@ -45,8 +49,28 @@ struct PendingApproval: Identifiable, Equatable {
     static func == (a: PendingApproval, b: PendingApproval) -> Bool { a.id == b.id }
 }
 
-enum ApprovalDecision {
+/// One question of an AskUserQuestion call.
+struct AskedQuestion: Equatable {
+    let text: String
+    let header: String
+    let options: [String]
+    let multiSelect: Bool
+
+    static func parse(_ input: [String: Any]) -> [AskedQuestion] {
+        ((input["questions"] as? [[String: Any]]) ?? []).compactMap { q in
+            guard let text = q["question"] as? String else { return nil }
+            let options = ((q["options"] as? [[String: Any]]) ?? []).compactMap { $0["label"] as? String }
+            guard !options.isEmpty else { return nil }
+            return AskedQuestion(text: text, header: (q["header"] as? String) ?? "", options: options,
+                                 multiSelect: (q["multiSelect"] as? Bool) ?? false)
+        }
+    }
+}
+
+enum ApprovalDecision: Equatable {
     case allow, alwaysAllow, deny
+    /// AskUserQuestion: question text → chosen label (several joined with ", ").
+    case answer([String: String])
 }
 
 /// Holds the open permission hooks until the user clicks Allow / Deny in the notch, answers in the terminal,
@@ -78,10 +102,14 @@ final class ApprovalCenter: ObservableObject {
         if event.agent == .cursor && !Preferences.cursorApprovals { return reply(nil) }
 
         let rules = event.agent == .claude ? event.permissionSuggestions.filter(Self.isSafeAlwaysRule) : []
-        let approval = PendingApproval(sessionID: event.sessionID, agent: event.agent,
+        var approval = PendingApproval(sessionID: event.sessionID, agent: event.agent,
                                        tool: ToolActivity(name: event.toolName ?? "Tool", input: event.toolInput),
                                        question: ToolActivity.question(name: event.toolName ?? "Tool", input: event.toolInput),
                                        alwaysRules: rules)
+        if event.agent == .claude, event.toolName == "AskUserQuestion" {
+            approval.questions = AskedQuestion.parse(event.toolInput)
+            approval.rawQuestions = (event.toolInput["questions"] as? [Any]) ?? []
+        }
         replies[approval.id] = reply
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.finish(approval.id, output: nil) }
@@ -110,6 +138,10 @@ final class ApprovalCenter: ObservableObject {
             if approval.agent == .claude, approval.canAlwaysAllow { body["updatedPermissions"] = approval.alwaysRules }
         case .deny:
             body = ["behavior": "deny", "message": "The user denied this in Plain Notch."]
+        case .answer(let answers):
+            // Source: https://code.claude.com/docs/en/agent-sdk/user-input – "each key is the `question` text
+            // and each value is the selected option's `label`"; multi-select labels "join them with ", "".
+            body = ["behavior": "allow", "updatedInput": ["questions": approval.rawQuestions, "answers": answers]]
         }
         let output: [String: Any] = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": body]]
         let json = (try? JSONSerialization.data(withJSONObject: output)).flatMap { String(data: $0, encoding: .utf8) }
